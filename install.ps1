@@ -1,7 +1,8 @@
 # Instala lo necesario para trabajar en ClinicSay y deja el workspace listo. En PowerShell:
 #   irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 | iex
 # Con winget (el instalador de Windows): Git, GitHub CLI, Node.js 22 y Docker Desktop; después Claude Code, el inicio de sesión
-# de GitHub, el workspace en C:\dev\clinicsay-workspace y su setup.mjs, que instala los proyectos y pide tus accesos.
+# de GitHub, el workspace en C:\dev\clinicsay-workspace y su setup.mjs, que instala los proyectos. Los accesos no se piden al
+# instalar: cada herramienta pide el suyo al usarse.
 # Se puede repetir: lo que ya está no se toca y sigue donde se quedó. Antes de la línea, si hace falta:
 #   $env:CS_DIR = 'D:\otra\carpeta'   dónde va el workspace (fuera de OneDrive)
 #   $env:CS_NO_CODE = '1'             sin Docker ni repos, para quien no programa
@@ -108,7 +109,7 @@ function Install-ClinicSay {
     Ok "En $Dir"
   }
 
-  Say "`n4. Los proyectos y tus accesos"
+  Say "`n4. Los proyectos"
   Set-Location $Dir
   $setupArgs = @()
   if ($NoCode) { $setupArgs += '--no-code' }

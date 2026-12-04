@@ -3,8 +3,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/clinicsay/install/main/install.sh | bash
 # macOS: con Homebrew (lo instala si falta) Git, GitHub CLI, Node.js 22, Docker Desktop y Chrome si no hay Chrome ni Edge.
 # Linux (Ubuntu o Debian): lo mismo con apt. Después Claude Code, el inicio de sesión de GitHub, el workspace en
-# ~/dev/clinicsay-workspace y su setup.mjs, que instala los proyectos y pide tus accesos. Se puede repetir: lo que ya está
-# no se toca y sigue donde se quedó. Opciones, delante de bash:
+# ~/dev/clinicsay-workspace y su setup.mjs, que instala los proyectos. Los accesos no se piden al instalar: cada herramienta
+# pide el suyo al usarse. Se puede repetir: lo que ya está no se toca y sigue donde se quedó. Opciones, delante de bash:
 #   CS_DIR=/otra/carpeta    dónde va el workspace
 #   CS_NO_CODE=1            sin Docker ni repos, para quien no programa
 # No lleva claves ni datos de ClinicSay: lo privado se baja después, con tu cuenta de GitHub.
@@ -145,7 +145,7 @@ main() {
   fi
 
   say ""
-  say "4. Los proyectos y tus accesos"
+  say "4. Los proyectos"
   cd "$DIR"
   if [ "$NO_CODE" = 1 ]; then node setup.mjs --no-code <"$TTY"; else node setup.mjs <"$TTY"; fi
 }
