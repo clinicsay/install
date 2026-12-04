@@ -1,0 +1,40 @@
+# La línea de instalación en las tres máquinas, hasta antes de entrar en GitHub (CS_INSTALL_TOOLS_ONLY) y sin Docker
+# (CS_NO_CODE): los programas que instala y Claude Code. En Linux, en un Ubuntu vacío; en Windows y macOS, la máquina del CI ya
+# trae Git, GitHub CLI y Node, así que ahí se prueba sobre todo Claude Code y que nada se rompa con lo ya instalado.
+name: check
+on:
+  push:
+  pull_request:
+  schedule: [{ cron: '0 12 * * 1' }] # cada lunes: las órdenes de fuera (winget, Homebrew, apt, Claude Code) cambian solas
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get update -qq && apt-get install -y -qq curl shellcheck >/dev/null
+      - run: shellcheck -S warning install.sh
+      - run: bash install.sh
+        env: { CS_NO_CODE: '1', CS_INSTALL_TOOLS_ONLY: '1' }
+      - run: export PATH="$HOME/.local/bin:$PATH"; git --version && gh --version && node --version && claude --version && google-chrome --version
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash install.sh
+        env: { CS_NO_CODE: '1', CS_INSTALL_TOOLS_ONLY: '1' }
+      - run: export PATH="$HOME/.local/bin:$PATH"; git --version && gh --version && node --version && claude --version
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: install.ps1 como lo lanza irm | iex, en Windows PowerShell 5.1
+        shell: powershell
+        env: { CS_NO_CODE: '1', CS_INSTALL_TOOLS_ONLY: '1' }
+        run: |
+          Get-Content install.ps1 -Raw -Encoding UTF8 | Invoke-Expression
+          foreach ($c in 'git', 'gh', 'node', 'claude') { if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { throw "falta $c" } }
+          if ([int]((node --version) -replace '^v(\d+).*', '$1') -lt 22) { throw 'Node viejo' }
+          claude --version
