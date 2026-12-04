@@ -1,7 +1,13 @@
 # Instalador de ClinicSay
 
-Deja una computadora lista para trabajar en ClinicSay: instala los programas que falten, te pide entrar en GitHub y trae el
-workspace del equipo, que es privado (tu cuenta tiene que estar en la organización).
+Prepara un equipo para trabajar en ClinicSay con una sola orden: instala las herramientas de desarrollo, inicia sesión en
+GitHub y descarga y configura el [workspace del equipo](https://github.com/clinicsay/clinicsay-workspace), un repositorio
+privado al que solo acceden los miembros de la organización `clinicsay`.
+
+Este repositorio es público porque la orden de instalación se ejecuta antes de iniciar sesión en GitHub. No contiene
+credenciales ni datos de ClinicSay: todo lo privado se descarga después, con la cuenta de GitHub de cada persona.
+
+## Uso
 
 **Windows** (PowerShell):
 
@@ -9,16 +15,93 @@ workspace del equipo, que es privado (tu cuenta tiene que estar en la organizaci
 irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 | iex
 ```
 
-**macOS o Linux** (Terminal):
+**macOS y Linux** (Terminal):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/clinicsay/install/main/install.sh | bash
 ```
 
-Qué hace y qué pide, paso a paso, está en el README del workspace. Aquí no hay claves ni datos de ClinicSay: solo instala programas
-públicos (con winget, Homebrew o apt), Claude Code con su instalador oficial y, con tu cuenta de GitHub, el workspace.
+La orden se puede repetir en cualquier momento: omite lo que ya está instalado y continúa desde el último paso completado.
+
+## Requisitos
+
+- Windows 10 u 11 con winget, macOS, o Ubuntu o Debian.
+- Permisos de administrador: el sistema los solicita al instalar programas.
+- Una cuenta de GitHub que pertenezca a la organización `clinicsay`.
+- Unos 10 GB libres en disco.
+
+## Qué hace
+
+1. **Instala las herramientas que falten.** Lo que ya está instalado no se modifica.
+
+   | Componente | Windows | macOS | Linux |
+   |---|---|---|---|
+   | Git y GitHub CLI | winget | Homebrew | apt (GitHub CLI desde cli.github.com) |
+   | Node.js 22 | winget | Homebrew | NodeSource |
+   | Docker | Docker Desktop sobre WSL 2 (winget) | Docker Desktop (Homebrew) | Docker Engine (get.docker.com) |
+   | Navegador | Microsoft Edge, incluido en el sistema | Google Chrome, si no hay Chrome ni Edge | Google Chrome, si no hay Chrome ni Edge (solo amd64) |
+   | Claude Code | Instalador oficial | Instalador oficial | Instalador oficial |
+
+2. **Inicia sesión en GitHub** desde el navegador (`gh auth login`) y configura Git para usar esa cuenta.
+3. **Descarga el workspace** en `C:\dev\clinicsay-workspace` (Windows) o `~/dev/clinicsay-workspace` (macOS y Linux). Si ya
+   existe, lo actualiza.
+4. **Ejecuta `setup.mjs`** del workspace, que instala y configura los proyectos. Su detalle está en el README del workspace.
+
+Además, aplica estos ajustes del sistema cuando hacen falta:
+
+- **Windows:** activa WSL (pide reiniciar una vez) y fija la política de ejecución de PowerShell en `RemoteSigned` para el
+  usuario actual, necesaria para npm y pnpm.
+- **macOS:** instala Homebrew y lo añade al `PATH` en `~/.zprofile`.
+- **Linux:** añade el usuario al grupo `docker` y, si la carpeta global de npm no admite escritura, la cambia a `~/.local`.
+
+## Opciones
+
+Se definen como variables de entorno antes de la orden: en Windows, `$env:CS_NO_CODE = '1'`; en macOS y Linux, delante de
+`bash` (`… | CS_NO_CODE=1 bash`).
+
+| Variable | Efecto |
+|---|---|
+| `CS_DIR` | Carpeta de destino del workspace. En Windows, debe estar fuera de OneDrive |
+| `CS_NO_CODE=1` | Omite Docker, los repositorios y la base de datos local, para perfiles que no programan |
+| `CS_INSTALL_TOOLS_ONLY=1` | Se detiene tras instalar las herramientas, antes de GitHub. Lo usa el CI |
+
+## Seguridad
+
+- Solo descarga de fuentes oficiales: winget, Homebrew, apt, cli.github.com, NodeSource, get.docker.com, dl.google.com y
+  claude.ai.
+- Los cambios en `main` entran únicamente por pull request, con el CI en verde y la aprobación del responsable técnico.
+- Para revisar el script antes de ejecutarlo:
+
+  ```powershell
+  irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 -OutFile install.ps1
+  notepad install.ps1
+  Get-Content install.ps1 -Raw -Encoding UTF8 | iex
+  ```
+
+  ```bash
+  curl -fsSLO https://raw.githubusercontent.com/clinicsay/install/main/install.sh
+  less install.sh
+  bash install.sh
+  ```
+
+## Solución de problemas
+
+| Mensaje | Qué hacer |
+|---|---|
+| Falta winget | Instalar el [Instalador de aplicación](https://apps.microsoft.com/detail/9NBLGGH4NNS1) desde Microsoft Store y repetir la orden |
+| Reinicia la computadora | WSL acaba de activarse: reiniciar y repetir la orden |
+| Docker no arrancó | Abrir Docker Desktop, aceptar sus condiciones, esperar a que esté en marcha y repetir la orden |
+| Docker no responde a tu usuario | Linux: cerrar la sesión del sistema y volver a entrar, para que se aplique el grupo `docker` |
+| Tu cuenta de GitHub no tiene acceso | Pedir al responsable técnico el acceso a la organización `clinicsay` |
+| Este instalador sabe de Ubuntu y Debian | En otra distribución, instalar Git, GitHub CLI, Node.js 22, Docker y Chrome, y repetir la orden |
+
+## Desarrollo
+
+El CI ([`check.yml`](.github/workflows/check.yml)) ejecuta el instalador en un Ubuntu 24.04 limpio (con ShellCheck), en macOS y
+en Windows PowerShell 5.1, con `CS_INSTALL_TOOLS_ONLY` y `CS_NO_CODE`. Corre en cada push, en cada pull request y cada lunes,
+porque winget, Homebrew, apt y el instalador de Claude Code cambian sin aviso.
 
 ## Licencia
 
-Software propietario y confidencial: © 2026 Doctor Marketing Digital, S.L. (ClinicSay). Todos los derechos reservados. Ver
+Software propietario y confidencial. © 2026 Doctor Marketing Digital, S.L. (ClinicSay). Todos los derechos reservados. Ver
 [LICENSE](LICENSE).
