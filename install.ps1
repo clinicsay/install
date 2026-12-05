@@ -195,6 +195,27 @@ foreach ($id in $Ids -split ',') {
     Fail 'Falta winget' 'Instálalo (https://apps.microsoft.com/detail/9NBLGGH4NNS1) y vuelve a pegar la línea.'
   }
 
+  # El espacio libre, solo la primera vez (al repetir, casi todo ya está): unos 7 GB en el disco de Windows, donde van siempre
+  # los programas, Docker con sus imágenes y los navegadores de prueba, y 4 GB donde va el workspace (los repos con sus
+  # dependencias); sin código, 2 y 1. Medido en una instalación completa (05/12/2026). Si falta, se avisa y se sigue: si el
+  # disco se llena, se para, y al repetir la línea sigue donde se quedó.
+  if (-not (Test-Path "$Dir\.local\cs.json")) {
+    $sys = "$env:SystemDrive\".ToUpper()
+    $ws = ([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Dir))).ToUpper()
+    $need = @{ $sys = $(if ($NoCode) { 2 } else { 7 }) }
+    $need[$ws] = [int]$need[$ws] + $(if ($NoCode) { 1 } else { 4 })
+    foreach ($d in @($need.Keys)) {
+      $free = $null
+      try { $free = [math]::Floor((New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB) } catch { }
+      if ($null -eq $free -or $free -ge $need[$d]) { continue }
+      $fix = if ($d -ne $sys) { "Libera espacio o elige otra carpeta (`$env:CS_DIR antes de la línea)." }
+        elseif ($ws -eq $sys) { "Libera espacio o pon el workspace en otro disco: `$env:CS_DIR = 'D:\dev\clinicsay-workspace' antes de la línea." }
+        else { 'Ahí van siempre los programas y Docker: libera espacio.' }
+      Warn "Poco espacio en $($d.TrimEnd('\')): $free GB libres de unos $($need[$d])" $fix
+      $St.First = $false
+    }
+  }
+
   Section 'Programas'
   $pkgs = @()
   if (Has git) { Done 'Git' (Get-Version git '--version' 'version (\d+\.\d+\.\d+)') } else { $pkgs += , @('Git.Git', 'Git', '') }

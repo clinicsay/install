@@ -272,9 +272,43 @@ github_login() {
   [ "$rc" = 0 ] || fail 'Inicio de sesión sin completar' 'Vuelve a pegar la línea.'
 }
 
+# El espacio libre, solo la primera vez (al repetir, casi todo ya está): unos 7 GB donde van los programas y Docker con sus
+# imágenes, y 4 GB donde va el workspace (los repos con sus dependencias y los navegadores de prueba); sin código, 2 y 1.
+# Medido en una instalación completa (05/12/2026). Si falta, se avisa y se sigue: si el disco se llena, se para, y al
+# repetir la línea sigue donde se quedó.
+space() {
+  [ -e "$DIR/.local/cs.json" ] && return 0
+  local ws="$DIR" sys=/ need_sys=7 need_ws=4 m_ws m_sys f
+  while [ ! -e "$ws" ]; do ws="$(dirname "$ws")"; done
+  [ "$OS" = Linux ] && sys=/var/lib # apt y Docker
+  if [ "$NO_CODE" = 1 ]; then need_sys=2; need_ws=1; fi
+  mnt_of() { df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $6}' || true; }
+  free_gb() { df -Pk "$1" 2>/dev/null | awk 'NR==2 {printf "%d", $4 / 1048576}' || true; }
+  m_ws="$(mnt_of "$ws")"; m_sys="$(mnt_of "$sys")"
+  if [ "$m_ws" = "$m_sys" ]; then
+    f="$(free_gb "$ws")"
+    if [ -n "$f" ] && [ "$f" -lt $((need_sys + need_ws)) ]; then
+      warn "Poco espacio en $m_ws: $f GB libres de unos $((need_sys + need_ws))" 'Libera espacio o pon el workspace en otro disco (CS_DIR=/otra/carpeta delante de bash).'
+      FIRST=0
+    fi
+  else
+    f="$(free_gb "$sys")"
+    if [ -n "$f" ] && [ "$f" -lt "$need_sys" ]; then
+      warn "Poco espacio en $m_sys: $f GB libres de unos $need_sys" 'Ahí van siempre los programas y Docker: libera espacio.'
+      FIRST=0
+    fi
+    f="$(free_gb "$ws")"
+    if [ -n "$f" ] && [ "$f" -lt "$need_ws" ]; then
+      warn "Poco espacio en $m_ws: $f GB libres de unos $need_ws" 'Libera espacio o elige otra carpeta (CS_DIR=/otra/carpeta delante de bash).'
+      FIRST=0
+    fi
+  fi
+}
+
 main() {
   : >"$LOG"
   intro
+  space
   section 'Programas'
   case "$OS" in
     Darwin) mac ;;

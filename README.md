@@ -34,7 +34,9 @@ corregirlo, las últimas líneas de ese paso y la ruta del registro.
 - Windows 10 u 11 con winget, macOS, o Ubuntu o Debian.
 - Permisos de administrador: el sistema los solicita una sola vez, al instalar los programas.
 - Una cuenta de GitHub que pertenezca a la organización `clinicsay`.
-- Unos 10 GB libres en disco.
+- Unos 11 GB libres: 7 en el disco del sistema, donde van siempre los programas y Docker con sus imágenes, y 4 donde va el
+  workspace (los repositorios y sus dependencias); con `CS_NO_CODE`, unos 3. En la primera instalación, el instalador lo
+  comprueba y avisa si faltan, sin detenerse.
 
 ## Qué hace
 
@@ -52,7 +54,8 @@ corregirlo, las últimas líneas de ese paso y la ruta del registro.
    espera la autorización. Después configura Git para usar esa cuenta.
 3. **Descarga el workspace** en `C:\dev\clinicsay-workspace` (Windows) o `~/dev/clinicsay-workspace` (macOS y Linux). Si ya
    existe, lo actualiza.
-4. **Ejecuta `setup.mjs`** del workspace, que instala y configura los proyectos. Su detalle está en el README del workspace.
+4. **Ejecuta `setup.mjs`** del workspace, que instala y configura los proyectos y, en Windows, crea **ClinicSay** en el menú
+   Inicio y en Windows Terminal, que abre el workspace con Claude. Su detalle está en el README del workspace.
 
 Docker Desktop se configura para usarse desde la terminal: sin la pantalla de bienvenida, sin abrir su ventana y sin arrancar
 con el sistema. El instalador lo enciende con `docker desktop start` cuando lo necesita; lo mismo se hace después a mano si
@@ -72,10 +75,20 @@ Se definen como variables de entorno antes de la orden: en Windows, `$env:CS_NO_
 
 | Variable | Efecto |
 |---|---|
-| `CS_DIR` | Carpeta de destino del workspace. En Windows, debe estar fuera de OneDrive |
+| `CS_DIR` | Carpeta de destino del workspace, también en otro disco (`D:\dev\clinicsay-workspace`). En Windows, fuera de OneDrive. Docker y los programas quedan en el disco del sistema |
 | `CS_NO_CODE=1` | Omite Docker, los repositorios y la base de datos local, para perfiles que no programan |
 | `CS_REF` | Rama del workspace que se descarga, para probar un cambio de `setup.mjs` antes de publicarlo |
 | `CS_INSTALL_TOOLS_ONLY=1` | Se detiene tras instalar las herramientas, antes de GitHub. Lo usa el CI |
+
+## Desinstalación
+
+Desde una terminal fuera del workspace, `cs uninstall` muestra lo que borraría y el trabajo que no está en GitHub;
+`cs uninstall --yes` lo borra: la base local y los servicios de Docker, las copias de clínicas, las credenciales del llavero,
+el navegador de trabajo con sus sesiones, las conversaciones de Claude abiertas en el workspace y sus ajustes de ClinicSay, el
+acceso del menú Inicio, el comando `cs` y la carpeta del workspace. No se detiene ante trabajo sin subir salvo con `--force`.
+Los programas (Git, GitHub CLI, Node.js, Docker, Claude Code) y la sesión de GitHub se conservan.
+
+Es una limpieza, no una medida de seguridad: el acceso al código y a los sistemas se retira desde las cuentas de cada servicio.
 
 ## Seguridad
 
