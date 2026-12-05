@@ -285,6 +285,7 @@ foreach ($id in $Ids -split ',') {
   # setup.mjs sigue en esta misma pantalla, con este registro: instala los proyectos y cierra con lo que hay que hacer después.
   Set-Location $Dir
   $env:CS_INSTALLER = '1'; $env:CS_INSTALL_LOG = $Log
+  $env:CS_INSTALL_STARTED = [string][DateTimeOffset]::new($Started).ToUnixTimeMilliseconds()
   $setupArgs = @()
   if ($NoCode) { $setupArgs += '--no-code' }
   node setup.mjs @setupArgs
@@ -299,6 +300,6 @@ catch {
   }
 }
 finally {
-  Remove-Item Env:CS_INSTALLER, Env:CS_INSTALL_LOG -ErrorAction SilentlyContinue
+  Remove-Item Env:CS_INSTALLER, Env:CS_INSTALL_LOG, Env:CS_INSTALL_STARTED -ErrorAction SilentlyContinue
   try { [Console]::CursorVisible = $true } catch { }
 }

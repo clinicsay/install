@@ -17,6 +17,7 @@ ORG=clinicsay
 DIR="${CS_DIR:-$HOME/dev/clinicsay-workspace}"
 NO_CODE="${CS_NO_CODE:-0}"
 LOG="${TMPDIR:-/tmp}/clinicsay-install-$(date +%Y%m%d-%H%M%S).log"
+STARTED_MS="$(date +%s)000" # setup.mjs cuenta el tiempo desde aquí
 OS="$(uname -s)"
 # Con curl | bash, la entrada de bash es el propio guion: lo que pregunta (sudo, GitHub, setup.mjs) lee de la terminal.
 if (exec </dev/tty) 2>/dev/null; then TTY=/dev/tty; else TTY=/dev/null; fi
@@ -309,9 +310,9 @@ main() {
   [ "$NO_CODE" = 1 ] && args+=(--no-code)
   trap - ERR
   if [ "$DOCKER_SG" = 1 ]; then
-    CS_INSTALLER=1 CS_INSTALL_LOG="$LOG" sg docker -c "node setup.mjs ${args[*]:-}" <"$TTY"
+    CS_INSTALLER=1 CS_INSTALL_LOG="$LOG" CS_INSTALL_STARTED="$STARTED_MS" sg docker -c "node setup.mjs ${args[*]:-}" <"$TTY"
   else
-    CS_INSTALLER=1 CS_INSTALL_LOG="$LOG" node setup.mjs ${args[@]+"${args[@]}"} <"$TTY"
+    CS_INSTALLER=1 CS_INSTALL_LOG="$LOG" CS_INSTALL_STARTED="$STARTED_MS" node setup.mjs ${args[@]+"${args[@]}"} <"$TTY"
   fi
 }
 
