@@ -55,7 +55,8 @@ corregirlo, las últimas líneas de ese paso y la ruta del registro.
 3. **Descarga el workspace** en `C:\dev\clinicsay-workspace` (Windows) o `~/dev/clinicsay-workspace` (macOS y Linux). Si ya
    existe, lo actualiza.
 4. **Ejecuta `setup.mjs`** del workspace, que instala y configura los proyectos y, en Windows, crea **ClinicSay** en el menú
-   Inicio y en Windows Terminal, que abre el workspace con Claude. Su detalle está en el README del workspace.
+   Inicio y en Windows Terminal, que abre el workspace con Claude (en WSL, solo el perfil de Windows Terminal). Su detalle está
+   en el README del workspace.
 
 Docker Desktop se configura para usarse desde la terminal: sin la pantalla de bienvenida, sin abrir su ventana y sin arrancar
 con el sistema. El instalador lo enciende con `docker desktop start` cuando lo necesita; lo mismo se hace después a mano si
