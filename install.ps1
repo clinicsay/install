@@ -32,13 +32,24 @@ function Install-ClinicSay {
   $Logo = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('ICAgICDiloTiloTilojilojilojilojilojilojilojiloTiloTilpYgICAKICDilpfilp/ilojilojilojilojilojilojilojilojilojilojilojilojilojilojiloQgCiDilp/ilojilojilojilpviloAgICAgICAg4pad4paA4paI4paI4paI4paMCuKWkOKWiOKWiOKWiOKWmCAg4paX4paI4paI4paA4pac4paI4paMICAg4paYICAK4paI4paI4paI4paIICAg4pad4paI4paI4paE4paE4paEICAgICAgIArilojilojilojiloggICAgIOKWneKWgOKWgOKWiOKWiCAgICAgIArilp3ilojilojilojilpkgIOKWneKWnOKWiOKWiOKWiOKWiOKWgCAg4paE4paE4paEIAog4pad4paI4paI4paI4paI4paE4paE4paWICAgIOKWhOKWhOKWiOKWiOKWiOKWiOKWgAogIOKWl+KWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWiOKWgCAgCiAg4paf4pab4paA4paA4paA4paA4paA4paA4paA4paA4paA4paA4paAICAgICA=')) -split "`n"
 
   function Bar { Write-Host $S.Bar -ForegroundColor DarkGray }
-  function Line($Sym, $Color, $Text, $Detail) {
-    Write-Host "$Sym  " -ForegroundColor $Color -NoNewline; Write-Host $Text
-    if ($Detail) { Write-Host "$($S.Bar)  $Detail" -ForegroundColor DarkGray }
+  # Los textos, cortos (heurística 8 de Nielsen, «diseño estético y minimalista»; clig.dev, «di solo lo justo»): cada línea, un
+  # nombre y, en gris a su lado, un dato (versión, cuenta, tiempo). Solo un aviso o un fallo dicen qué hacer, debajo.
+  function Line($Sym, $Color, $Text, $Value) {
+    Write-Host "$Sym  " -ForegroundColor $Color -NoNewline
+    if ($Value) { Write-Host "$Text  " -NoNewline; Write-Host $Value -ForegroundColor DarkGray } else { Write-Host $Text }
   }
-  function Done($Text, $Detail) { Line $S.Done DarkGreen $Text $Detail }
-  function Info($Text, $Detail) { Line $S.Info DarkCyan $Text $Detail }
-  function Warn($Text, $Detail) { Line $S.Warn DarkYellow $Text $Detail }
+  function Done($Text, $Value) { Line $S.Done DarkGreen $Text $Value }
+  function Info($Text, $Value) { Line $S.Info DarkCyan $Text $Value }
+  function Warn($Text, $Fix) {
+    Write-Host "$($S.Warn)  " -ForegroundColor DarkYellow -NoNewline; Write-Host $Text
+    if ($Fix) { Write-Host "$($S.Bar)  $Fix" -ForegroundColor DarkGray }
+  }
+  # El dato de una línea hecha y, si tardó más de 20 s, su tiempo.
+  function Value($Value, $Since) {
+    $parts = @($Value)
+    if (((Get-Date) - $Since).TotalSeconds -gt 20) { $parts += Took $Since }
+    @($parts | Where-Object { $_ }) -join ' · '
+  }
   function Section($Text) {
     if (-not $St.First) { Bar }
     $St.First = $false
@@ -51,7 +62,7 @@ function Install-ClinicSay {
   # Se para: el motivo, cómo seguir, el final de la salida del último programa y dónde está el registro.
   function Fail($Text, $Fix, $Tail) {
     Write-Host "$($S.Stop)  $Text" -ForegroundColor DarkRed
-    if ($Fix) { foreach ($l in "$Fix" -split "`n") { Write-Host "$($S.Bar)  " -ForegroundColor DarkGray -NoNewline; Write-Host $l } }
+    if ($Fix) { foreach ($l in "$Fix" -split "`n") { Write-Host "$($S.Bar)  $l" -ForegroundColor DarkGray } }
     if ($Tail) {
       Bar
       $max = if ($Live) { [Console]::WindowWidth - 5 } else { 160 }
@@ -59,12 +70,12 @@ function Install-ClinicSay {
     }
     if (Test-Path $Log) { Write-Host "$($S.Bar)  Registro completo: $Log" -ForegroundColor DarkGray }
     Write-Host "$($S.End)  " -ForegroundColor DarkGray -NoNewline
-    Write-Host 'Se paró aquí. Corrígelo y vuelve a pegar la línea de instalación: sigue donde se quedó.'
+    Write-Host 'Detenido. Corrígelo y vuelve a pegar la línea: sigue donde se quedó.'
     Write-Host ''
     throw 'clinicsay-stop'
   }
   # Un programa con un indicador de progreso; su salida va al registro. Ok: los códigos de salida que no son error.
-  function Task($Doing, $DoneText, $Exe, $ArgLine, $Detail, $Fix, [int[]]$Ok = @(0)) {
+  function Task($Doing, $DoneText, $Exe, $ArgLine, $Value, $Fix, [int[]]$Ok = @(0)) {
     $out = "$Log.out"; $err = "$Log.err"
     Add-Content -Path $Log -Encoding UTF8 -Value "`n=== $(Get-Date -Format o) $Doing`n$ $Exe $ArgLine"
     $t0 = Get-Date
@@ -87,8 +98,7 @@ function Install-ClinicSay {
     Add-Content -Path $Log -Encoding UTF8 -Value "=== código $($p.ExitCode), $(Took $t0)"
     Remove-Item $out, $err -ErrorAction SilentlyContinue
     if ($Ok -notcontains $p.ExitCode) { Fail $Doing $Fix ($lines | Where-Object { "$_".Trim() } | Select-Object -Last 8) }
-    $long = ((Get-Date) - $t0).TotalSeconds -gt 20
-    Done ($(if ($long) { "$DoneText  ($(Took $t0))" } else { $DoneText })) $Detail
+    Done $DoneText (Value $Value $t0)
   }
   # Lo que lleva escrito un fichero que otro programa sigue escribiendo.
   function Read-Shared($f) {
@@ -122,15 +132,15 @@ foreach ($id in $Ids -split ',') {
 '@
     $all = @($Pkgs | ForEach-Object { $_[1] })
     $names = if ($all.Count -gt 1) { ($all[0..($all.Count - 2)] -join ', ') + ' y ' + $all[-1] } else { $all[0] }
-    Info 'Windows pedirá permiso una sola vez' "para instalar $names; acepta en su ventana"
+    Info 'Windows pedirá permiso' 'una vez, para todos los programas'
     Add-Content -Path $Log -Encoding UTF8 -Value "`n=== $(Get-Date -Format o) Instalando $names"
     try {
       $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru `
         -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Ids $(($Pkgs | ForEach-Object { $_[0] }) -join ',') -Log `"$Log`" -Status `"$status`""
-    } catch { Fail 'Windows no dio el permiso' 'Sin él no se pueden instalar los programas. Vuelve a pegar la línea y acepta en la ventana de permiso.' }
+    } catch { Fail 'Permiso de Windows denegado' 'Vuelve a pegar la línea y acepta el permiso.' }
     if ($Live) { try { [Console]::CursorVisible = $false } catch { } }
     foreach ($pkg in $Pkgs) {
-      $id, $name, $detail = $pkg
+      $id, $name, $value = $pkg
       $t0 = Get-Date; $i = 0; $end = $null
       while (-not $end) {
         $end = @(Get-Content $status -ErrorAction SilentlyContinue) | Where-Object { $_ -like "end $id *" } | Select-Object -First 1
@@ -148,10 +158,9 @@ foreach ($id in $Ids -split ',') {
       if (@(0, -1978335189, -1978335135) -notcontains $code) {
         if ($Live) { try { [Console]::CursorVisible = $true } catch { } }
         $tail = Get-Content $Log -Tail 40 | Where-Object { "$_".Trim() -and "$_" -notmatch '^(=== |\$ )' } | Select-Object -Last 8
-        Fail "Instalando $name" "winget no pudo instalar $name. Prueba a instalarlo a mano y vuelve a pegar la línea." $tail
+        Fail "Instalando $name" 'Instálalo a mano y vuelve a pegar la línea.' $tail
       }
-      $long = ((Get-Date) - $t0).TotalSeconds -gt 20
-      Done ($(if ($long) { "$name  ($(Took $t0))" } else { $name })) $detail
+      Done $name (Value $value $t0)
     }
     $p.WaitForExit()
     if ($Live) { try { [Console]::CursorVisible = $true } catch { } }
@@ -160,54 +169,56 @@ foreach ($id in $Ids -split ',') {
   }
   function Get-Version($Cmd, $Arg, $Pattern) { if (Has $Cmd) { $m = [regex]::Match("$(& $Cmd $Arg 2>$null)", $Pattern); if ($m.Success) { $m.Groups[1].Value } } }
 
-  # Portada: el logo y lo que se va a hacer.
+  # Portada: el logo y, a su lado, «ClinicSay» en el azul de la marca y «workspace» en gris plomo, pegados, con letra blanca.
   $build = [Environment]::OSVersion.Version.Build
-  $where = "Windows $(if ($build -ge 22000) { '11' } else { '10' })"
+  $about = "Windows $(if ($build -ge 22000) { '11' } else { '10' }) · $Dir"
   Write-Host ''
-  $right = @('', '', 'title', '', $where, $Dir)
   # El logo, donde la fuente tiene los cuartos de bloque (Windows Terminal, la de Windows 11, y VS Code), en el azul de la marca;
-  # en la consola clásica de Windows 10, solo el título.
+  # en la consola clásica de Windows 10, solo los dos recuadros.
   $modern = $env:WT_SESSION -or $env:TERM_PROGRAM
-  $title = { Write-Host ' ClinicSay ' -ForegroundColor White -BackgroundColor DarkCyan -NoNewline; Write-Host '  Instalación del entorno de trabajo' }
+  $e = [char]27
   if ($modern) {
+    $badge = { Write-Host "$e[1;38;2;255;255;255;48;2;14;165;233m ClinicSay $e[0m$e[1;38;2;255;255;255;48;2;82;82;91m workspace $e[0m" }
     for ($i = 0; $i -lt $Logo.Count; $i++) {
-      Write-Host ("  $([char]27)[38;2;14;165;233m" + $Logo[$i] + "$([char]27)[0m   ") -NoNewline
-      if ($right[$i] -eq 'title') { & $title } else { Write-Host $right[$i] -ForegroundColor DarkGray }
+      Write-Host "  $e[38;2;14;165;233m$($Logo[$i])$e[0m    " -NoNewline
+      if ($i -eq 3) { & $badge } elseif ($i -eq 5) { Write-Host $about -ForegroundColor DarkGray } else { Write-Host '' }
     }
+    Write-Host ''
+    Write-Host $S.Top -ForegroundColor DarkGray
   } else {
-    Write-Host '  ' -NoNewline; & $title
-    Write-Host ''; Write-Host "  $where" -ForegroundColor DarkGray; Write-Host "  $Dir" -ForegroundColor DarkGray
+    Write-Host "$($S.Top)  " -ForegroundColor DarkGray -NoNewline
+    Write-Host ' ClinicSay ' -ForegroundColor White -BackgroundColor DarkCyan -NoNewline
+    Write-Host ' workspace ' -ForegroundColor White -BackgroundColor DarkGray
+    Write-Host "$($S.Bar)  $about" -ForegroundColor DarkGray
   }
-  Write-Host ''
-  Write-Host $S.Top -ForegroundColor DarkGray
   if (-not (Has winget)) {
-    Fail 'Falta winget, el instalador de aplicaciones de Windows' 'Instálalo desde https://apps.microsoft.com/detail/9NBLGGH4NNS1 y vuelve a pegar la línea.'
+    Fail 'Falta winget' 'Instálalo (https://apps.microsoft.com/detail/9NBLGGH4NNS1) y vuelve a pegar la línea.'
   }
 
   Section 'Programas'
   $pkgs = @()
-  if (Has git) { Done "Git $(Get-Version git '--version' 'version (\d+\.\d+\.\d+)')" } else { $pkgs += , @('Git.Git', 'Git', 'incluye Git Bash, para los guiones del back') }
-  if (Has gh) { Done "GitHub CLI $(Get-Version gh '--version' 'version (\d+\.\d+\.\d+)')" } else { $pkgs += , @('GitHub.cli', 'GitHub CLI', '') }
+  if (Has git) { Done 'Git' (Get-Version git '--version' 'version (\d+\.\d+\.\d+)') } else { $pkgs += , @('Git.Git', 'Git', '') }
+  if (Has gh) { Done 'GitHub CLI' (Get-Version gh '--version' 'version (\d+\.\d+\.\d+)') } else { $pkgs += , @('GitHub.cli', 'GitHub CLI', '') }
   # Node 22, el del back en su CI y en producción, instalado directo (sin gestor de versiones); uno más nuevo que ya tengas, también vale.
   $nodeMajor = [int](Get-Version node '--version' '^v(\d+)')
-  if ($nodeMajor -ge 22) { Done "Node.js $((node --version) -replace '^v')" } else { $pkgs += , @('OpenJS.NodeJS.22', 'Node.js 22', 'directo, sin gestor de versiones') }
+  if ($nodeMajor -ge 22) { Done 'Node.js' ((node --version) -replace '^v') } else { $pkgs += , @('OpenJS.NodeJS.22', 'Node.js', '22') }
   if (-not $NoCode) {
     if (-not (Has docker)) {
       # Docker Desktop corre sobre WSL 2: si falta, se instala y hay que reiniciar una vez.
       wsl.exe --status *> $null
       if ($LASTEXITCODE -ne 0) {
-        Info 'Docker necesita WSL 2' 'Windows pide permiso para instalarlo'
+        Info 'Instalando WSL 2' 'Docker lo necesita; acepta el permiso'
         Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait
-        Fail 'Hay que reiniciar la computadora' 'WSL 2 quedó instalado. Reinicia y vuelve a pegar la línea: sigue donde se quedó.'
+        Fail 'Reinicia la computadora' 'WSL 2 quedó instalado. Después, vuelve a pegar la línea.'
       }
-      $pkgs += , @('Docker.DockerDesktop', 'Docker Desktop', 'arranca sin abrir su ventana; se usa desde la terminal')
+      $pkgs += , @('Docker.DockerDesktop', 'Docker Desktop', '')
     }
   }
   if ($pkgs) { Install-Programs $pkgs }
   # npm y pnpm traen un .ps1 que PowerShell no ejecuta con la política de fábrica: RemoteSigned, solo para tu usuario.
   if (@('Restricted', 'AllSigned', 'Undefined') -contains "$(Get-ExecutionPolicy)") {
-    try { Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force -ErrorAction Stop; Done 'PowerShell ejecuta npm y pnpm' 'política RemoteSigned, solo para tu usuario' }
-    catch { Warn 'No pude cambiar la política de PowerShell' 'Si npm o pnpm no arrancan aquí, úsalos desde Git Bash' }
+    try { Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force -ErrorAction Stop; Done 'Política de PowerShell' 'RemoteSigned' }
+    catch { Warn 'Política de PowerShell sin cambiar' 'Si npm o pnpm no arrancan aquí, úsalos desde Git Bash.' }
   }
   if (-not $NoCode) {
     # Sin su bienvenida ni su ventana al arrancar, y sin arrancar con Windows: se enciende cuando hace falta (docker desktop start).
@@ -220,18 +231,18 @@ foreach ($id in $Ids -split ',') {
     [IO.File]::WriteAllText($store, ($cfg | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false)) # sin BOM: Docker no lo acepta
     docker info *> $null
     if ($LASTEXITCODE -ne 0) {
-      Task 'Arrancando Docker' 'Docker en marcha' 'docker' 'desktop start --timeout 240' 'Docker Desktop, sin su ventana' 'Ábrelo desde el menú Inicio y, cuando diga que está en marcha, vuelve a pegar la línea.'
-    } else { Done "Docker $(docker version --format '{{.Server.Version}}' 2>$null)" 'Docker Desktop, en marcha' }
+      Task 'Arrancando Docker' 'Docker' 'docker' 'desktop start --timeout 240' 'en marcha' 'Ábrelo desde el menú Inicio y vuelve a pegar la línea.'
+    } else { Done 'Docker' "$(docker version --format '{{.Server.Version}}' 2>$null)" }
   }
-  if (Has claude) { Done "Claude Code $(Get-Version claude '--version' '(\d+\.\d+\.\d+)')" }
+  if (Has claude) { Done 'Claude Code' (Get-Version claude '--version' '(\d+\.\d+\.\d+)') }
   else {
-    Task 'Instalando Claude Code' 'Claude Code' 'powershell.exe' '-NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"' 'en tu usuario (~\.local\bin)' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.'
+    Task 'Instalando Claude Code' 'Claude Code' 'powershell.exe' '-NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"' '' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.'
     Update-Path
-    if (-not (Has claude)) { Fail 'Claude Code no quedó instalado' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.' }
+    if (-not (Has claude)) { Fail 'Claude Code no se instaló' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.' }
   }
   if ($env:CS_INSTALL_TOOLS_ONLY -eq '1') { Bar; Write-Host "$($S.End)  CS_INSTALL_TOOLS_ONLY: hasta aquí (las pruebas)." -ForegroundColor DarkGray; return }
 
-  Section 'Cuenta de GitHub'
+  Section 'GitHub'
   gh auth status *> $null
   if ($LASTEXITCODE -ne 0) {
     # Sin terminal en su salida, gh no hace preguntas (en inglés): da un código y espera a que se autorice en el navegador. El
@@ -248,13 +259,13 @@ foreach ($id in $Ids -split ',') {
         if ($m.Success) {
           $code = $m.Groups[1].Value
           try { Set-Clipboard -Value $code } catch { }
-          Info "Tu código de GitHub: $code" 'ya está copiado: pégalo en la página que se abre en el navegador y autoriza'
+          Info "Código $code" 'copiado: pégalo en la página que se abrió y autoriza'
           Start-Process 'https://github.com/login/device'
           $t0 = Get-Date
         }
       } elseif ($Live) {
         Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor DarkCyan -NoNewline
-        Write-Host 'Esperando a que autorices en el navegador ' -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
+        Write-Host 'Esperando la autorización ' -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
         $i++
       }
       Start-Sleep -Milliseconds 150
@@ -264,22 +275,22 @@ foreach ($id in $Ids -split ',') {
     $lines = @((Read-Shared $out) -split "`n") + @((Read-Shared "$out.err") -split "`n") | Where-Object { "$_".Trim() }
     if ($lines) { Add-Content -Path $Log -Encoding UTF8 -Value $lines }
     Remove-Item $out, "$out.err" -ErrorAction SilentlyContinue
-    if ($p.ExitCode -ne 0) { Fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.' ($lines | Select-Object -Last 4) }
+    if ($p.ExitCode -ne 0) { Fail 'Inicio de sesión sin completar' 'Vuelve a pegar la línea.' ($lines | Select-Object -Last 4) }
   }
   gh auth setup-git 2>$null | Out-Null
-  Done "GitHub, con la cuenta $(gh api user --jq .login)" 'git usa esta misma cuenta'
+  Done 'Cuenta' "$(gh api user --jq .login)"
   gh repo view "$Org/clinicsay-workspace" --json name *> $null
-  if ($LASTEXITCODE -ne 0) { Fail "Tu cuenta no tiene acceso a $Org/clinicsay-workspace" 'Pídele al responsable técnico que te añada al equipo y vuelve a pegar la línea.' }
+  if ($LASTEXITCODE -ne 0) { Fail "Sin acceso a $Org/clinicsay-workspace" 'Pide al responsable técnico que te añada al equipo y vuelve a pegar la línea.' }
 
   Section 'Workspace'
   if (Test-Path "$Dir\.git") {
     if ($env:CS_REF) { git -C $Dir fetch --quiet origin $env:CS_REF 2>$null; git -C $Dir checkout --quiet $env:CS_REF 2>$null }
     git -C $Dir pull --ff-only --quiet 2>$null
-    if ($LASTEXITCODE -eq 0) { Done 'clinicsay-workspace, al día' $Dir } else { Warn 'No pude traer lo último del workspace' "¿Cambios sin guardar u otra rama en $Dir? Sigo con lo que hay" }
+    if ($LASTEXITCODE -eq 0) { Done 'clinicsay-workspace' 'al día' } else { Warn 'clinicsay-workspace sin actualizar' '¿Cambios sin guardar u otra rama? Sigo con lo que hay.' }
   } else {
     New-Item -ItemType Directory -Force (Split-Path $Dir) -ErrorAction Stop | Out-Null
     $branch = if ($env:CS_REF) { " --branch $env:CS_REF" } else { '' }
-    Task 'Descargando el workspace' 'clinicsay-workspace' 'gh' "repo clone $Org/clinicsay-workspace `"$Dir`" -- --quiet$branch" $Dir 'Comprueba tu conexión y vuelve a pegar la línea.'
+    Task 'Descargando el workspace' 'clinicsay-workspace' 'gh' "repo clone $Org/clinicsay-workspace `"$Dir`" -- --quiet$branch" "$env:CS_REF" 'Comprueba tu conexión y vuelve a pegar la línea.'
   }
 
   # setup.mjs sigue en esta misma pantalla, con este registro: instala los proyectos y cierra con lo que hay que hacer después.
@@ -295,8 +306,8 @@ foreach ($id in $Ids -split ',') {
 try { Install-ClinicSay }
 catch {
   if ("$_" -ne 'clinicsay-stop') {
-    Write-Host "$([char]0x25A0)  Se paró: $($_.Exception.Message)" -ForegroundColor DarkRed
-    Write-Host "$([char]0x2514)  Vuelve a pegar la línea de instalación: sigue donde se quedó." -ForegroundColor DarkGray
+    Write-Host "$([char]0x25A0)  Error: $($_.Exception.Message)" -ForegroundColor DarkRed
+    Write-Host "$([char]0x2514)  Vuelve a pegar la línea: sigue donde se quedó." -ForegroundColor DarkGray
   }
 }
 finally {

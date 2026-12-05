@@ -31,8 +31,9 @@ COLOR=0; [ "$LIVE" = 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-}" != dumb ] &&
 UNICODE=0; case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) UNICODE=1 ;; esac
 [ "$OS" = Darwin ] && UNICODE=1
 sgr() { if [ "$COLOR" = 1 ]; then printf '\033[%sm%s\033[0m' "$1" "$2"; else printf '%s' "$2"; fi; }
-case "${COLORTERM:-}:${TERM_PROGRAM:-}" in *truecolor* | *24bit* | *iTerm* | *vscode* | *WezTerm*) BRAND='38;2;14;165;233'; TAG='1;38;2;255;255;255;48;2;14;165;233' ;;
-  *) BRAND='38;5;39'; TAG='1;97;48;5;39' ;; esac
+# «ClinicSay» en el azul de la marca y «workspace» en gris plomo (zinc-600), pegados, con letra blanca.
+case "${COLORTERM:-}:${TERM_PROGRAM:-}" in *truecolor* | *24bit* | *iTerm* | *vscode* | *WezTerm*) BRAND='38;2;14;165;233'; TAG='1;38;2;255;255;255;48;2;14;165;233'; TAG2='1;38;2;255;255;255;48;2;82;82;91' ;;
+  *) BRAND='38;5;39'; TAG='1;97;48;5;39'; TAG2='1;97;48;5;240' ;; esac
 if [ "$UNICODE" = 1 ]; then
   S_BAR='│' S_TOP='┌' S_END='└' S_DONE='◇' S_STEP='◆' S_WARN='▲' S_STOP='■' S_INFO='●' SPIN=('◒' '◐' '◓' '◑')
 else
@@ -43,10 +44,13 @@ FROM=0
 
 p() { printf '%s\n' "$*"; }
 bar() { p "$(sgr 2 "$S_BAR")"; }
-line() { p "$1  $2"; if [ -n "${3:-}" ]; then p "$(sgr 2 "$S_BAR")  $(sgr 2 "$3")"; fi; }
+# Los textos, cortos (heurística 8 de Nielsen, «diseño estético y minimalista»; clig.dev, «di solo lo justo»): cada línea, un
+# nombre y, en gris a su lado, un dato (versión, cuenta, tiempo). Solo un aviso o un fallo dicen qué hacer, debajo.
+line() { if [ -n "${3:-}" ]; then p "$1  $2  $(sgr 2 "$3")"; else p "$1  $2"; fi; }
+below() { p "$1  $2"; if [ -n "${3:-}" ]; then while IFS= read -r l; do p "$(sgr 2 "$S_BAR")  $(sgr 2 "$l")"; done <<<"$3"; fi; }
 done_() { line "$(sgr 32 "$S_DONE")" "$1" "${2:-}"; }
 info() { line "$(sgr 36 "$S_INFO")" "$1" "${2:-}"; }
-warn() { line "$(sgr 33 "$S_WARN")" "$1" "${2:-}"; }
+warn() { below "$(sgr 33 "$S_WARN")" "$1" "${2:-}"; }
 section() { [ "$FIRST" = 1 ] || bar; FIRST=0; p "$(sgr 36 "$S_STEP")  $(sgr 1 "$1")"; }
 took() { local s=$((SECONDS - $1)); if [ $s -lt 60 ]; then printf '%s s' $s; else printf '%s min %s s' $((s / 60)) $((s % 60)); fi; }
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -56,22 +60,21 @@ node_major() { if has node; then node --version | sed -E 's/^v([0-9]+).*/\1/'; e
 fail() {
   trap - ERR
   [ "$LIVE" = 1 ] && printf '\r\033[K\033[?25h'
-  p "$(sgr 31 "$S_STOP")  $(sgr 31 "$1")"
-  if [ -n "${2:-}" ]; then while IFS= read -r l; do p "$(sgr 2 "$S_BAR")  $l"; done <<<"$2"; fi
+  below "$(sgr 31 "$S_STOP")" "$(sgr 31 "$1")" "${2:-}"
   if [ -s "$LOG" ]; then
     local tail
     tail="$(tail -c +$((FROM + 1)) "$LOG" | grep -v -E '^(=== |\$ )' | grep -v -E '^[[:space:]]*$' | tail -8 || true)"
     if [ -n "$tail" ]; then bar; while IFS= read -r l; do p "$(sgr 2 "$S_BAR")  $(sgr 2 "${l:0:160}")"; done <<<"$tail"; fi
     p "$(sgr 2 "$S_BAR")  $(sgr 2 "Registro completo: $LOG")"
   fi
-  p "$(sgr 2 "$S_END")  Se paró aquí. Corrígelo y vuelve a pegar la línea de instalación: sigue donde se quedó."
+  p "$(sgr 2 "$S_END")  Detenido. Corrígelo y vuelve a pegar la línea: sigue donde se quedó."
   p ""
   exit 1
 }
 
-# Un programa con un indicador de progreso; su salida va al registro. task "Haciendo" "Hecho" "detalle" "cómo arreglarlo" -- orden…
+# Un programa con un indicador de progreso; su salida va al registro. task "Haciendo" "Hecho" "dato" "cómo arreglarlo" -- orden…
 task() {
-  local doing=$1 finished=$2 detail=$3 fix=$4
+  local doing=$1 finished=$2 value=$3 fix=$4
   shift 5
   FROM=$(wc -c <"$LOG" 2>/dev/null || echo 0)
   printf '\n=== %s %s\n$ %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$doing" "$*" >>"$LOG"
@@ -91,7 +94,8 @@ task() {
   printf '=== código %s, %s\n' "$code" "$(took $t0)" >>"$LOG"
   [ "$code" = 0 ] || fail "$doing" "$fix"
   [ -n "$finished" ] || return 0 # un paso de preparación: no deja línea
-  if [ $((SECONDS - t0)) -gt 20 ]; then done_ "$finished $(sgr 2 "($(took $t0))")" "$detail"; else done_ "$finished" "$detail"; fi
+  if [ $((SECONDS - t0)) -gt 20 ]; then value="${value:+$value · }$(took $t0)"; fi
+  done_ "$finished" "$value"
 }
 
 LOGO=(
@@ -107,19 +111,19 @@ LOGO=(
   '  ▟▛▀▀▀▀▀▀▀▀▀▀▀     '
 )
 intro() {
-  local where title
+  local where badge about
   if [ "$OS" = Darwin ]; then where="macOS $(sw_vers -productVersion 2>/dev/null)"; else where="$( (. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME") || echo Linux)"; fi
-  title="$(sgr "$TAG" ' ClinicSay ')  $(sgr 1 'Instalación del entorno de trabajo')"
+  about="$where · $DIR"
+  badge="$(sgr "$TAG" ' ClinicSay ')$(sgr "$TAG2" ' workspace ')"
   p ""
   if [ "$LIVE" = 1 ] && [ "$UNICODE" = 1 ]; then
-    local right=("" "" "$title" "" "$(sgr 2 "$where")" "$(sgr 2 "$DIR")") i
-    for i in "${!LOGO[@]}"; do p "  $(sgr "$BRAND" "${LOGO[$i]}")   ${right[$i]:-}"; done
+    local right=("" "" "" "$badge" "" "$(sgr 2 "$about")") i
+    for i in "${!LOGO[@]}"; do p "  $(sgr "$BRAND" "${LOGO[$i]}")    ${right[$i]:-}"; done
     p ""
     p "$(sgr 2 "$S_TOP")"
   else
-    p "$S_TOP  ClinicSay  Instalación del entorno de trabajo"
-    p "$S_BAR  $where"
-    p "$S_BAR  $DIR"
+    if [ "$COLOR" = 1 ]; then p "$(sgr 2 "$S_TOP")  $badge"; else p "$S_TOP  ClinicSay workspace"; fi
+    p "$(sgr 2 "$S_BAR")  $(sgr 2 "$about")"
   fi
 }
 
@@ -127,8 +131,8 @@ intro() {
 need_sudo() {
   [ -z "$SUDO" ] && return 0
   sudo -n true 2>/dev/null || {
-    info 'Tu contraseña de este equipo' 'para instalar los programas; se pide una sola vez'
-    sudo -v <"$TTY" || fail 'Sin la contraseña no puedo instalar los programas' 'Vuelve a pegar la línea y escríbela cuando la pida.'
+    info 'Contraseña del sistema' 'una vez, para instalar los programas'
+    sudo -v <"$TTY" || fail 'Sin contraseña del sistema' 'Vuelve a pegar la línea y escríbela cuando la pida.'
   }
   (while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done) &
 }
@@ -148,7 +152,7 @@ docker_quiet() {
 mac() {
   if ! has brew && [ ! -x /opt/homebrew/bin/brew ] && [ ! -x /usr/local/bin/brew ]; then
     need_sudo
-    task 'Instalando Homebrew' 'Homebrew' 'el gestor de programas de macOS' 'Mira https://brew.sh y vuelve a pegar la línea.' -- \
+    task 'Instalando Homebrew' 'Homebrew' '' 'Mira https://brew.sh y vuelve a pegar la línea.' -- \
       env NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
   fi
   local brew
@@ -156,34 +160,35 @@ mac() {
   eval "$("$brew" shellenv)"
   # Para las terminales que abras después.
   grep -qs 'brew shellenv' "$HOME/.zprofile" || printf '\neval "$(%s shellenv)"\n' "$brew" >>"$HOME/.zprofile"
-  has git && done_ "Git $(git --version | awk '{print $3}')" || task 'Instalando Git' 'Git' '' '' -- brew install git
-  has gh && done_ "GitHub CLI $(gh --version | awk 'NR==1{print $3}')" || task 'Instalando GitHub CLI' 'GitHub CLI' '' '' -- brew install gh
+  has git && done_ Git "$(git --version | awk '{print $3}')" || task 'Instalando Git' 'Git' '' '' -- brew install git
+  has gh && done_ 'GitHub CLI' "$(gh --version | awk 'NR==1{print $3}')" || task 'Instalando GitHub CLI' 'GitHub CLI' '' '' -- brew install gh
   # Node 22, el del back en su CI y en producción, directo (sin gestor de versiones); uno más nuevo que ya tengas, también vale.
-  if [ "$(node_major)" -ge 22 ]; then done_ "Node.js $(node --version)"; else
-    task 'Instalando Node.js 22' 'Node.js 22' 'directo, sin gestor de versiones' '' -- sh -c 'brew install node@22 && brew link --overwrite --force node@22'
+  if [ "$(node_major)" -ge 22 ]; then done_ Node.js "$(node --version | tr -d v)"; else
+    task 'Instalando Node.js' 'Node.js' '22' '' -- sh -c 'brew install node@22 && brew link --overwrite --force node@22'
   fi
   if [ "$NO_CODE" != 1 ]; then
     if has docker || [ -d /Applications/Docker.app ]; then done_ 'Docker Desktop'; else
       need_sudo
-      task 'Instalando Docker Desktop' 'Docker Desktop' 'arranca sin abrir su ventana; se usa desde la terminal' '' -- brew install --cask docker-desktop
+      task 'Instalando Docker Desktop' 'Docker Desktop' '' '' -- brew install --cask docker-desktop
     fi
     docker_quiet
   fi
-  if [ -d "/Applications/Google Chrome.app" ] || [ -d "/Applications/Microsoft Edge.app" ]; then done_ 'Navegador de trabajo' 'Chrome o Edge'
-  else task 'Instalando Google Chrome' 'Google Chrome' 'el navegador de trabajo' '' -- brew install --cask google-chrome; fi
+  if [ -d "/Applications/Google Chrome.app" ]; then done_ Navegador 'Google Chrome'
+  elif [ -d "/Applications/Microsoft Edge.app" ]; then done_ Navegador 'Microsoft Edge'
+  else task 'Instalando Google Chrome' 'Navegador' 'Google Chrome' '' -- brew install --cask google-chrome; fi
 }
 
 linux() {
   if ! has apt-get; then
-    has git && has gh && has node || fail 'Este instalador sabe de Ubuntu y Debian' 'En otra distribución instala tú git, gh, Node.js 22 o más, Docker y Chrome, y vuelve a pegar la línea.'
-    warn 'No es Ubuntu ni Debian' 'Sigo con los programas que ya tienes'
+    has git && has gh && has node || fail 'Solo Ubuntu y Debian' 'Instala git, gh, Node.js 22+, Docker y Chrome, y vuelve a pegar la línea.'
+    warn 'Ni Ubuntu ni Debian' 'Sigo con los programas que ya tienes.'
     return 0
   fi
   need_sudo
   task 'Actualizando la lista de paquetes' '' '' '' -- $SUDO apt-get update -qq
-  if has git && has curl && has gpg; then done_ "Git $(git --version | awk '{print $3}')"
+  if has git && has curl && has gpg; then done_ Git "$(git --version | awk '{print $3}')"
   else task 'Instalando Git' 'Git' '' '' -- $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates gnupg; fi
-  if has gh; then done_ "GitHub CLI $(gh --version | awk 'NR==1{print $3}')"; else
+  if has gh; then done_ 'GitHub CLI' "$(gh --version | awk 'NR==1{print $3}')"; else
     # El repositorio oficial de GitHub CLI (cli.github.com).
     gh_repo() {
       $SUDO mkdir -p -m 755 /etc/apt/keyrings
@@ -195,45 +200,46 @@ linux() {
     }
     task 'Instalando GitHub CLI' 'GitHub CLI' '' '' -- gh_repo
   fi
-  if [ "$(node_major)" -ge 22 ]; then done_ "Node.js $(node --version)"; else
+  if [ "$(node_major)" -ge 22 ]; then done_ Node.js "$(node --version | tr -d v)"; else
     # Node 22 (el del back en su CI y en producción), de NodeSource, el repositorio que enlaza nodejs.org para Debian y Ubuntu.
     node_repo() { curl -fsSL https://deb.nodesource.com/setup_22.x | ${SUDO:+$SUDO -E} bash - && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs; }
-    task 'Instalando Node.js 22' "Node.js 22" 'directo, sin gestor de versiones' '' -- node_repo
+    task 'Instalando Node.js' 'Node.js' '22' '' -- node_repo
   fi
   # Los comandos globales de npm (pnpm, cs) en tu carpeta, sin sudo.
-  if [ ! -w "$(npm prefix -g 2>/dev/null)" ]; then npm config set prefix "$HOME/.local" >/dev/null 2>&1; done_ 'Comandos globales de npm' 'en ~/.local, sin sudo'; fi
+  if [ ! -w "$(npm prefix -g 2>/dev/null)" ]; then npm config set prefix "$HOME/.local" >/dev/null 2>&1; done_ 'Comandos de npm' "$HOME/.local"; fi
   if [ "$NO_CODE" != 1 ]; then
-    if has docker; then done_ "Docker $(docker --version | awk '{print $3}' | tr -d ,)"; else
+    if has docker; then done_ Docker "$(docker --version | awk '{print $3}' | tr -d ,)"; else
       # Docker Engine, el oficial (get.docker.com), sin ventana; tu usuario en el grupo docker para usarlo sin sudo.
       docker_engine() { curl -fsSL https://get.docker.com | $SUDO sh && if [ -n "$SUDO" ]; then $SUDO usermod -aG docker "$ME"; fi; }
-      task 'Instalando Docker Engine' 'Docker Engine' 'sin ventana; tu usuario lo usa sin sudo' '' -- docker_engine
+      task 'Instalando Docker Engine' 'Docker Engine' '' '' -- docker_engine
     fi
   fi
-  if has google-chrome || has google-chrome-stable || has microsoft-edge; then done_ 'Navegador de trabajo' 'Chrome o Edge'
+  if has google-chrome || has google-chrome-stable; then done_ Navegador 'Google Chrome'
+  elif has microsoft-edge; then done_ Navegador 'Microsoft Edge'
   elif [ "$(dpkg --print-architecture)" = amd64 ]; then
     chrome_deb() { local deb; deb="$(mktemp -d)/chrome.deb"; curl -fsSL -o "$deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$deb"; }
-    task 'Instalando Google Chrome' 'Google Chrome' 'el navegador de trabajo' '' -- chrome_deb
-  else warn "No hay Chrome para $(dpkg --print-architecture)" 'Instala Chromium y pon su ruta en CS_BROWSER'; fi
+    task 'Instalando Google Chrome' 'Navegador' 'Google Chrome' '' -- chrome_deb
+  else warn "Sin Chrome para $(dpkg --print-architecture)" 'Instala Chromium y pon su ruta en CS_BROWSER.'; fi
 }
 
 # Docker en marcha. Linux: el servicio, y si tu usuario acaba de entrar en el grupo docker, esta instalación sigue con ese grupo
 # (sg) sin cerrar la sesión. macOS: Docker Desktop sin su ventana.
 DOCKER_SG=0
 docker_up() {
-  docker info >/dev/null 2>&1 && { done_ 'Docker en marcha'; return 0; }
+  docker info >/dev/null 2>&1 && { done_ Docker 'en marcha'; return 0; }
   if [ "$OS" = Darwin ]; then
-    task 'Arrancando Docker' 'Docker en marcha' 'Docker Desktop, sin su ventana' 'Ábrelo desde Aplicaciones y, cuando diga que está en marcha, vuelve a pegar la línea.' -- \
+    task 'Arrancando Docker' 'Docker' 'en marcha' 'Ábrelo desde Aplicaciones y vuelve a pegar la línea.' -- \
       docker desktop start --timeout 240
     return 0
   fi
   if ! $SUDO docker info >/dev/null 2>&1; then
-    task 'Arrancando Docker' 'Servicio de Docker' '' 'Mira: sudo systemctl status docker' -- $SUDO systemctl enable --now docker
+    task 'Arrancando Docker' '' '' 'Mira: sudo systemctl status docker' -- $SUDO systemctl enable --now docker
   fi
-  if docker info >/dev/null 2>&1; then done_ 'Docker en marcha'
+  if docker info >/dev/null 2>&1; then done_ Docker 'en marcha'
   elif getent group docker | grep -qw "$ME"; then
     DOCKER_SG=1
-    done_ 'Docker en marcha' 'tu usuario ya está en el grupo docker; en las terminales nuevas, tras volver a entrar en la sesión'
-  else fail 'Docker no responde a tu usuario' 'Ejecuta: sudo usermod -aG docker $USER, cierra la sesión, vuelve a entrar y pega la línea otra vez.'; fi
+    done_ Docker 'en marcha; sin sudo, tras volver a entrar en la sesión'
+  else fail 'Docker no responde' 'sudo usermod -aG docker $USER; cierra la sesión, vuelve a entrar y pega la línea otra vez.'; fi
 }
 
 # Sin terminal en su salida, gh no hace preguntas (en inglés): da un código y espera a que se autorice en el navegador. El código
@@ -248,7 +254,7 @@ github_login() {
       code="$(grep -o -E 'code[: (]+[A-Z0-9]{4}-[A-Z0-9]{4}' "$out" 2>/dev/null | grep -o -E '[A-Z0-9]{4}-[A-Z0-9]{4}' | head -1 || true)"
       if [ -n "$code" ]; then
         { printf %s "$code" | pbcopy || printf %s "$code" | wl-copy || printf %s "$code" | xclip -selection clipboard; } >/dev/null 2>&1 || true
-        info "Tu código de GitHub: $code" 'pégalo en la página que se abre en el navegador y autoriza'
+        info "Código $code" 'copiado: pégalo en la página que se abrió y autoriza'
         { open https://github.com/login/device || xdg-open https://github.com/login/device; } >/dev/null 2>&1 \
           || p "$(sgr 2 "$S_BAR")  $(sgr 2 'Ábrela tú: https://github.com/login/device')"
         t0=$SECONDS
@@ -263,7 +269,7 @@ github_login() {
   wait "$pid" || rc=$?
   FROM=$(wc -c <"$LOG")
   cat "$out" >>"$LOG"; rm -f "$out"
-  [ "$rc" = 0 ] || fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.'
+  [ "$rc" = 0 ] || fail 'Inicio de sesión sin completar' 'Vuelve a pegar la línea.'
 }
 
 main() {
@@ -273,34 +279,34 @@ main() {
   case "$OS" in
     Darwin) mac ;;
     Linux) linux ;;
-    *) fail 'Este instalador es para macOS y Linux' 'En Windows, el de PowerShell (README).' ;;
+    *) fail 'Solo macOS y Linux' 'En Windows, el de PowerShell (README).' ;;
   esac
   export PATH="$HOME/.local/bin:$PATH"
   [ "$NO_CODE" = 1 ] || docker_up
-  if has claude; then done_ "Claude Code $(claude --version 2>/dev/null | awk '{print $1}')"; else
-    task 'Instalando Claude Code' 'Claude Code' 'en tu usuario (~/.local/bin)' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.' -- \
+  if has claude; then done_ 'Claude Code' "$(claude --version 2>/dev/null | awk '{print $1}')"; else
+    task 'Instalando Claude Code' 'Claude Code' '' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.' -- \
       bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
-    has claude || fail 'Claude Code no quedó instalado' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.'
+    has claude || fail 'Claude Code no se instaló' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.'
   fi
   if [ "${CS_INSTALL_TOOLS_ONLY:-0}" = 1 ]; then bar; p "$(sgr 2 "$S_END")  CS_INSTALL_TOOLS_ONLY: hasta aquí (las pruebas)."; return 0; fi
 
-  section 'Cuenta de GitHub'
+  section 'GitHub'
   if ! gh auth status >/dev/null 2>&1; then
     github_login
   fi
   gh auth setup-git >/dev/null 2>&1 || true
-  done_ "GitHub, con la cuenta $(gh api user --jq .login)" 'git usa esta misma cuenta'
+  done_ Cuenta "$(gh api user --jq .login)"
   gh repo view "$ORG/clinicsay-workspace" --json name >/dev/null 2>&1 \
-    || fail "Tu cuenta no tiene acceso a $ORG/clinicsay-workspace" 'Pídele al responsable técnico que te añada al equipo y vuelve a pegar la línea.'
+    || fail "Sin acceso a $ORG/clinicsay-workspace" 'Pide al responsable técnico que te añada al equipo y vuelve a pegar la línea.'
 
   section 'Workspace'
   if [ -d "$DIR/.git" ]; then
     if [ -n "${CS_REF:-}" ]; then git -C "$DIR" fetch --quiet origin "$CS_REF" && git -C "$DIR" checkout --quiet "$CS_REF" || true; fi
-    if git -C "$DIR" pull --ff-only --quiet 2>/dev/null; then done_ 'Workspace al día' "$DIR"
-    else warn 'No pude traer lo último del workspace' "¿Cambios sin guardar u otra rama en $DIR? Sigo con lo que hay"; fi
+    if git -C "$DIR" pull --ff-only --quiet 2>/dev/null; then done_ clinicsay-workspace 'al día'
+    else warn 'clinicsay-workspace sin actualizar' '¿Cambios sin guardar u otra rama? Sigo con lo que hay.'; fi
   else
     mkdir -p "$(dirname "$DIR")"
-    task 'Descargando el workspace' 'Workspace' "$DIR" 'Comprueba tu conexión y vuelve a pegar la línea.' -- \
+    task 'Descargando el workspace' clinicsay-workspace "${CS_REF:-}" 'Comprueba tu conexión y vuelve a pegar la línea.' -- \
       gh repo clone "$ORG/clinicsay-workspace" "$DIR" -- --quiet ${CS_REF:+--branch "$CS_REF"}
   fi
 
@@ -317,5 +323,5 @@ main() {
 }
 
 # Todo dentro de main: con curl | bash, nada se ejecuta hasta tener el guion entero. Lo que falla sin avisar, lo dice.
-trap 'fail "Se paró en la línea $LINENO del instalador" ""' ERR
+trap 'fail "Error en la línea $LINENO del instalador" ""' ERR
 main "$@"
