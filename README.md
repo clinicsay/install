@@ -23,10 +23,16 @@ curl -fsSL https://raw.githubusercontent.com/clinicsay/install/main/install.sh |
 
 La orden se puede repetir en cualquier momento: omite lo que ya está instalado y continúa desde el último paso completado.
 
+No hace preguntas. Solo pide lo que el sistema exige a una persona: en Windows, un único permiso de administrador para todos
+los programas; en macOS y Linux, la contraseña del equipo una vez; y en todos, autorizar el inicio de sesión de GitHub en el
+navegador. Cada paso muestra un indicador de progreso con su tiempo, y la salida de los programas va a un registro
+(`clinicsay-install-<fecha>.log` en la carpeta temporal). Si algo falla, la instalación se detiene y muestra el motivo, cómo
+corregirlo, las últimas líneas de ese paso y la ruta del registro.
+
 ## Requisitos
 
 - Windows 10 u 11 con winget, macOS, o Ubuntu o Debian.
-- Permisos de administrador: el sistema los solicita al instalar programas.
+- Permisos de administrador: el sistema los solicita una sola vez, al instalar los programas.
 - Una cuenta de GitHub que pertenezca a la organización `clinicsay`.
 - Unos 10 GB libres en disco.
 
@@ -38,14 +44,19 @@ La orden se puede repetir en cualquier momento: omite lo que ya está instalado 
    |---|---|---|---|
    | Git y GitHub CLI | winget | Homebrew | apt (GitHub CLI desde cli.github.com) |
    | Node.js 22 | winget | Homebrew | NodeSource |
-   | Docker | Docker Desktop sobre WSL 2 (winget) | Docker Desktop (Homebrew) | Docker Engine (get.docker.com) |
+   | Docker | Docker Desktop sobre WSL 2 (winget), sin ventana | Docker Desktop (Homebrew), sin ventana | Docker Engine (get.docker.com) |
    | Navegador | Microsoft Edge, incluido en el sistema | Google Chrome, si no hay Chrome ni Edge | Google Chrome, si no hay Chrome ni Edge (solo amd64) |
    | Claude Code | Instalador oficial | Instalador oficial | Instalador oficial |
 
-2. **Inicia sesión en GitHub** desde el navegador (`gh auth login`) y configura Git para usar esa cuenta.
+2. **Inicia sesión en GitHub** (`gh auth login`): muestra el código y lo copia, abre la página de GitHub en el navegador y
+   espera la autorización. Después configura Git para usar esa cuenta.
 3. **Descarga el workspace** en `C:\dev\clinicsay-workspace` (Windows) o `~/dev/clinicsay-workspace` (macOS y Linux). Si ya
    existe, lo actualiza.
 4. **Ejecuta `setup.mjs`** del workspace, que instala y configura los proyectos. Su detalle está en el README del workspace.
+
+Docker Desktop se configura para usarse desde la terminal: sin la pantalla de bienvenida, sin abrir su ventana y sin arrancar
+con el sistema. El instalador lo enciende con `docker desktop start` cuando lo necesita; lo mismo se hace después a mano si
+Docker no responde.
 
 Además, aplica estos ajustes del sistema cuando hacen falta:
 
@@ -63,6 +74,7 @@ Se definen como variables de entorno antes de la orden: en Windows, `$env:CS_NO_
 |---|---|
 | `CS_DIR` | Carpeta de destino del workspace. En Windows, debe estar fuera de OneDrive |
 | `CS_NO_CODE=1` | Omite Docker, los repositorios y la base de datos local, para perfiles que no programan |
+| `CS_REF` | Rama del workspace que se descarga, para probar un cambio de `setup.mjs` antes de publicarlo |
 | `CS_INSTALL_TOOLS_ONLY=1` | Se detiene tras instalar las herramientas, antes de GitHub. Lo usa el CI |
 
 ## Seguridad
@@ -88,9 +100,10 @@ Se definen como variables de entorno antes de la orden: en Windows, `$env:CS_NO_
 
 | Mensaje | Qué hacer |
 |---|---|
+| Windows no dio el permiso | Repetir la orden y aceptar en la ventana de permiso de Windows |
 | Falta winget | Instalar el [Instalador de aplicación](https://apps.microsoft.com/detail/9NBLGGH4NNS1) desde Microsoft Store y repetir la orden |
 | Reinicia la computadora | WSL acaba de activarse: reiniciar y repetir la orden |
-| Docker no arrancó | Abrir Docker Desktop, aceptar sus condiciones, esperar a que esté en marcha y repetir la orden |
+| Docker no arrancó | Ejecutar `docker desktop start` (o abrir Docker Desktop), esperar a que esté en marcha y repetir la orden |
 | Docker no responde a tu usuario | Linux: cerrar la sesión del sistema y volver a entrar, para que se aplique el grupo `docker` |
 | Tu cuenta de GitHub no tiene acceso | Pedir al responsable técnico el acceso a la organización `clinicsay` |
 | Este instalador sabe de Ubuntu y Debian | En otra distribución, instalar Git, GitHub CLI, Node.js 22, Docker y Chrome, y repetir la orden |

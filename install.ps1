@@ -66,7 +66,7 @@ function Install-ClinicSay {
   # Un programa con un indicador de progreso; su salida va al registro. Ok: los códigos de salida que no son error.
   function Task($Doing, $DoneText, $Exe, $ArgLine, $Detail, $Fix, [int[]]$Ok = @(0)) {
     $out = "$Log.out"; $err = "$Log.err"
-    Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) $Doing`n$ $Exe $ArgLine"
+    Add-Content -Path $Log -Encoding UTF8 -Value "`n=== $(Get-Date -Format o) $Doing`n$ $Exe $ArgLine"
     $t0 = Get-Date
     $p = Start-Process -FilePath $Exe -ArgumentList $ArgLine -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
     $null = $p.Handle # sin esto, PowerShell 5.1 pierde el código de salida
@@ -83,8 +83,8 @@ function Install-ClinicSay {
     $p.WaitForExit()
     if ($Live) { Write-Host ("`r" + (' ' * ([Console]::WindowWidth - 1)) + "`r") -NoNewline; try { [Console]::CursorVisible = $true } catch { } }
     $lines = @(Get-Content $out, $err -ErrorAction SilentlyContinue)
-    if ($lines) { Add-Content -Path $Log -Value $lines }
-    Add-Content -Path $Log -Value "=== código $($p.ExitCode), $(Took $t0)"
+    if ($lines) { Add-Content -Path $Log -Encoding UTF8 -Value $lines }
+    Add-Content -Path $Log -Encoding UTF8 -Value "=== código $($p.ExitCode), $(Took $t0)"
     Remove-Item $out, $err -ErrorAction SilentlyContinue
     if ($Ok -notcontains $p.ExitCode) { Fail $Doing $Fix ($lines | Where-Object { "$_".Trim() } | Select-Object -Last 8) }
     $long = ((Get-Date) - $t0).TotalSeconds -gt 20
@@ -112,18 +112,18 @@ function Install-ClinicSay {
 param([string]$Ids, [string]$Log, [string]$Status)
 foreach ($id in $Ids -split ',') {
   Add-Content -Path $Status -Value "start $id"
-  Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) winget install $id (con permiso de administrador)"
+  Add-Content -Path $Log -Encoding UTF8 -Value "`n=== $(Get-Date -Format o) winget install $id (con permiso de administrador)"
   $out = & winget install --id $id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1
   $code = $LASTEXITCODE
-  Add-Content -Path $Log -Value ($out | Where-Object { "$_" -match '\w' } | Out-String)
-  Add-Content -Path $Log -Value "=== código $code"
+  Add-Content -Path $Log -Encoding UTF8 -Value ($out | Where-Object { "$_" -match '\w' } | Out-String)
+  Add-Content -Path $Log -Encoding UTF8 -Value "=== código $code"
   Add-Content -Path $Status -Value "end $id $code"
 }
 '@
     $all = @($Pkgs | ForEach-Object { $_[1] })
     $names = if ($all.Count -gt 1) { ($all[0..($all.Count - 2)] -join ', ') + ' y ' + $all[-1] } else { $all[0] }
     Info 'Windows pedirá permiso una sola vez' "para instalar $names; acepta en su ventana"
-    Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) Instalando $names"
+    Add-Content -Path $Log -Encoding UTF8 -Value "`n=== $(Get-Date -Format o) Instalando $names"
     try {
       $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru `
         -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Ids $(($Pkgs | ForEach-Object { $_[0] }) -join ',') -Log `"$Log`" -Status `"$status`""
@@ -237,7 +237,7 @@ foreach ($id in $Ids -split ',') {
     # Sin terminal en su salida, gh no hace preguntas (en inglés): da un código y espera a que se autorice en el navegador. El
     # código se enseña aquí, copiado, y la página se abre sola.
     $out = "$Log.gh"
-    Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) Inicio de sesión en GitHub`n$ gh auth login --web"
+    Add-Content -Path $Log -Encoding UTF8 -Value "`n=== $(Get-Date -Format o) Inicio de sesión en GitHub`n$ gh auth login --web"
     $p = Start-Process gh -ArgumentList 'auth login --hostname github.com --git-protocol https --web' -NoNewWindow -PassThru `
       -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     $null = $p.Handle
@@ -262,7 +262,7 @@ foreach ($id in $Ids -split ',') {
     $p.WaitForExit()
     if ($Live) { Write-Host ("`r" + (' ' * ([Console]::WindowWidth - 1)) + "`r") -NoNewline }
     $lines = @((Read-Shared $out) -split "`n") + @((Read-Shared "$out.err") -split "`n") | Where-Object { "$_".Trim() }
-    if ($lines) { Add-Content -Path $Log -Value $lines }
+    if ($lines) { Add-Content -Path $Log -Encoding UTF8 -Value $lines }
     Remove-Item $out, "$out.err" -ErrorAction SilentlyContinue
     if ($p.ExitCode -ne 0) { Fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.' ($lines | Select-Object -Last 4) }
   }
