@@ -6,12 +6,16 @@ y configura el [workspace del equipo](https://github.com/clinicsay/clinicsay-wor
 
 ## Uso
 
+**Windows** (PowerShell):
+
 ```powershell
-irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 | iex      # Windows (PowerShell)
+irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 | iex
 ```
 
+**macOS y Linux** (Terminal):
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/clinicsay/install/main/install.sh | bash   # macOS y Linux
+curl -fsSL https://raw.githubusercontent.com/clinicsay/install/main/install.sh | bash
 ```
 
 Requiere Windows 10 u 11 con winget, macOS, o Ubuntu o Debian; permisos de administrador; una cuenta de GitHub de
@@ -65,9 +69,13 @@ seguridad: los accesos se retiran desde las cuentas de cada servicio.
 Solo descarga de fuentes oficiales (winget, Homebrew, apt, cli.github.com, NodeSource, get.docker.com, dl.google.com,
 claude.ai), y `main` solo cambia por pull request aprobado y con el CI en verde. Para leer el script antes de ejecutarlo:
 
+**macOS y Linux:**
+
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/clinicsay/install/main/install.sh && less install.sh && bash install.sh
 ```
+
+**Windows:**
 
 ```powershell
 irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 -OutFile install.ps1; notepad install.ps1
