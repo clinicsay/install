@@ -15,6 +15,7 @@ function Install-ClinicSay {
   $ErrorActionPreference = 'Continue'
   $ProgressPreference = 'SilentlyContinue'
   try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+  $Host.UI.RawUI.WindowTitle = 'ClinicSay · instalación'
   $Org = 'clinicsay'
   $Dir = if ($env:CS_DIR) { $env:CS_DIR } else { 'C:\dev\clinicsay-workspace' }
   $NoCode = $env:CS_NO_CODE -eq '1'
@@ -35,13 +36,13 @@ function Install-ClinicSay {
     Write-Host "$Sym  " -ForegroundColor $Color -NoNewline; Write-Host $Text
     if ($Detail) { Write-Host "$($S.Bar)  $Detail" -ForegroundColor DarkGray }
   }
-  function Done($Text, $Detail) { Line $S.Done Green $Text $Detail }
-  function Info($Text, $Detail) { Line $S.Info Cyan $Text $Detail }
-  function Warn($Text, $Detail) { Line $S.Warn Yellow $Text $Detail }
+  function Done($Text, $Detail) { Line $S.Done DarkGreen $Text $Detail }
+  function Info($Text, $Detail) { Line $S.Info DarkCyan $Text $Detail }
+  function Warn($Text, $Detail) { Line $S.Warn DarkYellow $Text $Detail }
   function Section($Text) {
     if (-not $St.First) { Bar }
     $St.First = $false
-    Write-Host "$($S.Step)  " -ForegroundColor Cyan -NoNewline; Write-Host $Text -ForegroundColor White
+    Write-Host "$($S.Step)  " -ForegroundColor DarkCyan -NoNewline; Write-Host $Text -ForegroundColor White
   }
   function Took($Since) {
     $s = [int]((Get-Date) - $Since).TotalSeconds
@@ -49,7 +50,7 @@ function Install-ClinicSay {
   }
   # Se para: el motivo, cómo seguir, el final de la salida del último programa y dónde está el registro.
   function Fail($Text, $Fix, $Tail) {
-    Write-Host "$($S.Stop)  $Text" -ForegroundColor Red
+    Write-Host "$($S.Stop)  $Text" -ForegroundColor DarkRed
     if ($Fix) { foreach ($l in "$Fix" -split "`n") { Write-Host "$($S.Bar)  " -ForegroundColor DarkGray -NoNewline; Write-Host $l } }
     if ($Tail) {
       Bar
@@ -73,7 +74,7 @@ function Install-ClinicSay {
     if ($Live) { try { [Console]::CursorVisible = $false } catch { } } else { Write-Host "$($S.Bar)  $Doing..." }
     while (-not $p.HasExited) {
       if ($Live) {
-        Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor Cyan -NoNewline
+        Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor DarkCyan -NoNewline
         Write-Host "$Doing " -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
         $i++
       }
@@ -135,7 +136,7 @@ foreach ($id in $Ids -split ',') {
         $end = @(Get-Content $status -ErrorAction SilentlyContinue) | Where-Object { $_ -like "end $id *" } | Select-Object -First 1
         if ($end -or $p.HasExited) { break }
         if ($Live) {
-          Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor Cyan -NoNewline
+          Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor DarkCyan -NoNewline
           Write-Host "Instalando $name " -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
           $i++
         }
@@ -220,7 +221,7 @@ foreach ($id in $Ids -split ',') {
     docker info *> $null
     if ($LASTEXITCODE -ne 0) {
       Task 'Arrancando Docker' 'Docker en marcha' 'docker' 'desktop start --timeout 240' 'Docker Desktop, sin su ventana' 'Ábrelo desde el menú Inicio y, cuando diga que está en marcha, vuelve a pegar la línea.'
-    } else { Done "Docker $(Get-Version docker 'version --format {{.Server.Version}}' '(\S+)')" 'Docker Desktop, en marcha' }
+    } else { Done "Docker $(docker version --format '{{.Server.Version}}' 2>$null)" 'Docker Desktop, en marcha' }
   }
   if (Has claude) { Done "Claude Code $(Get-Version claude '--version' '(\d+\.\d+\.\d+)')" }
   else {
@@ -252,7 +253,7 @@ foreach ($id in $Ids -split ',') {
           $t0 = Get-Date
         }
       } elseif ($Live) {
-        Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor Cyan -NoNewline
+        Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor DarkCyan -NoNewline
         Write-Host 'Esperando a que autorices en el navegador ' -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
         $i++
       }
@@ -274,11 +275,11 @@ foreach ($id in $Ids -split ',') {
   if (Test-Path "$Dir\.git") {
     if ($env:CS_REF) { git -C $Dir fetch --quiet origin $env:CS_REF 2>$null; git -C $Dir checkout --quiet $env:CS_REF 2>$null }
     git -C $Dir pull --ff-only --quiet 2>$null
-    if ($LASTEXITCODE -eq 0) { Done 'Workspace al día' $Dir } else { Warn 'No pude traer lo último del workspace' "¿Cambios sin guardar u otra rama en $Dir? Sigo con lo que hay" }
+    if ($LASTEXITCODE -eq 0) { Done 'clinicsay-workspace, al día' $Dir } else { Warn 'No pude traer lo último del workspace' "¿Cambios sin guardar u otra rama en $Dir? Sigo con lo que hay" }
   } else {
     New-Item -ItemType Directory -Force (Split-Path $Dir) -ErrorAction Stop | Out-Null
     $branch = if ($env:CS_REF) { " --branch $env:CS_REF" } else { '' }
-    Task 'Descargando el workspace' 'Workspace' 'gh' "repo clone $Org/clinicsay-workspace `"$Dir`" -- --quiet$branch" $Dir 'Comprueba tu conexión y vuelve a pegar la línea.'
+    Task 'Descargando el workspace' 'clinicsay-workspace' 'gh' "repo clone $Org/clinicsay-workspace `"$Dir`" -- --quiet$branch" $Dir 'Comprueba tu conexión y vuelve a pegar la línea.'
   }
 
   # setup.mjs sigue en esta misma pantalla, con este registro: instala los proyectos y cierra con lo que hay que hacer después.
@@ -293,7 +294,7 @@ foreach ($id in $Ids -split ',') {
 try { Install-ClinicSay }
 catch {
   if ("$_" -ne 'clinicsay-stop') {
-    Write-Host "$([char]0x25A0)  Se paró: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "$([char]0x25A0)  Se paró: $($_.Exception.Message)" -ForegroundColor DarkRed
     Write-Host "$([char]0x2514)  Vuelve a pegar la línea de instalación: sigue donde se quedó." -ForegroundColor DarkGray
   }
 }
