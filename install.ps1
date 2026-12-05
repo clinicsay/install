@@ -105,10 +105,11 @@ function Install-ClinicSay {
     try { $fs = [IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); $r = New-Object IO.StreamReader $fs; $t = $r.ReadToEnd(); $r.Close(); $t } catch { '' }
   }
   function Has($c) { [bool](Get-Command $c -ErrorAction SilentlyContinue) }
-  # Lo que un instalador acaba de añadir al PATH, sin abrir otra terminal (Claude Code va a ~\.local\bin).
+  # El PATH guardado, sin abrir otra terminal: lo que un instalador acaba de añadir (Claude Code va a ~\.local\bin) y lo que
+  # instaló una vez anterior si esta ventana es de antes. Sin perder lo que la ventana ya tenía.
   function Update-Path {
     $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'),
-      "$HOME\.local\bin") -join ';'
+      "$HOME\.local\bin", $env:Path) -join ';'
   }
   # Y en el PATH del usuario, para las terminales que se abran después y el acceso ClinicSay: el instalador de Claude Code no lo
   # deja ahí. Con el tipo que ya tenía, sin expandir sus %VARIABLES%, y con el aviso a Windows que da su panel de variables
@@ -232,6 +233,7 @@ foreach ($id in $Ids -split ',') {
   }
 
   Section 'Programas'
+  Update-Path # al repetir la línea en una ventana abierta antes de la primera vez, sin él todo parecía faltar y pedía permiso
   $pkgs = @()
   if (Has git) { Done 'Git' (Get-Version git '--version' 'version (\d+\.\d+\.\d+)') } else { $pkgs += , @('Git.Git', 'Git', '') }
   if (Has gh) { Done 'GitHub CLI' (Get-Version gh '--version' 'version (\d+\.\d+\.\d+)') } else { $pkgs += , @('GitHub.cli', 'GitHub CLI', '') }
