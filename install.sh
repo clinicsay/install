@@ -220,6 +220,22 @@ linux() {
     chrome_deb() { local deb; deb="$(mktemp -d)/chrome.deb"; curl -fsSL -o "$deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$deb"; }
     task 'Instalando Google Chrome' 'Navegador' 'Google Chrome' '' -- chrome_deb
   else warn "Sin Chrome para $(dpkg --print-architecture)" 'Instala Chromium y pon su ruta en CS_BROWSER.'; fi
+  if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then wsl_keyring; fi
+}
+
+# WSL: sin escritorio no hay llavero, y cs secret guarda ahí tus claves. GNOME Keyring, el de Ubuntu; cs secret crea en él el
+# llavero «ClinicSay» al guardar la primera y lo abre con su contraseña tras cada reinicio, en una ventana que WSLg muestra en
+# Windows si los servicios de tu sesión saben dónde está su pantalla (environment.d: desde el próximo arranque; set-environment
+# y dbus-update-activation-environment: desde ya).
+wsl_keyring() {
+  if has gnome-keyring-daemon; then done_ Llavero 'GNOME Keyring'
+  else task 'Instalando el llavero' 'Llavero' 'GNOME Keyring' '' -- $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-keyring; fi
+  local conf="$HOME/.config/environment.d/60-wslg.conf"
+  [ -f "$conf" ] && return 0
+  mkdir -p "$(dirname "$conf")"
+  printf '# Las ventanas de Linux en Windows (WSLg) también para los servicios de tu sesión, como la del llavero.\nDISPLAY=:0\nWAYLAND_DISPLAY=wayland-0\n' >"$conf"
+  systemctl --user set-environment DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 >/dev/null 2>&1 || true
+  dbus-update-activation-environment DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 >/dev/null 2>&1 || true
 }
 
 # Docker en marcha. Linux: el servicio, y si tu usuario acaba de entrar en el grupo docker, esta instalación sigue con ese grupo

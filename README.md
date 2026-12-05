@@ -67,6 +67,9 @@ Además, aplica estos ajustes del sistema cuando hacen falta:
   usuario actual, necesaria para npm y pnpm.
 - **macOS:** instala Homebrew y lo añade al `PATH` en `~/.zprofile`.
 - **Linux:** añade el usuario al grupo `docker` y, si la carpeta global de npm no admite escritura, la cambia a `~/.local`.
+- **WSL:** instala GNOME Keyring, el llavero donde `cs secret` guarda tus claves (sin escritorio no hay ninguno), y deja que
+  su ventana se abra en Windows (`~/.config/environment.d/60-wslg.conf`). La primera clave que guardes crea el llavero
+  «ClinicSay» y te pide su contraseña; tras cada reinicio la vuelve a pedir al usarlo.
 
 ## Opciones
 
