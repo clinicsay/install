@@ -89,6 +89,10 @@ function Install-ClinicSay {
     $long = ((Get-Date) - $t0).TotalSeconds -gt 20
     Done ($(if ($long) { "$DoneText  ($(Took $t0))" } else { $DoneText })) $Detail
   }
+  # Lo que lleva escrito un fichero que otro programa sigue escribiendo.
+  function Read-Shared($f) {
+    try { $fs = [IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); $r = New-Object IO.StreamReader $fs; $t = $r.ReadToEnd(); $r.Close(); $t } catch { '' }
+  }
   function Has($c) { [bool](Get-Command $c -ErrorAction SilentlyContinue) }
   # Lo que un instalador acaba de añadir al PATH, sin abrir otra terminal (Claude Code va a ~\.local\bin).
   function Update-Path {
@@ -115,7 +119,8 @@ foreach ($id in $Ids -split ',') {
   Add-Content -Path $Status -Value "end $id $code"
 }
 '@
-    $names = ($Pkgs | ForEach-Object { $_[1] }) -join ', '
+    $all = @($Pkgs | ForEach-Object { $_[1] })
+    $names = if ($all.Count -gt 1) { ($all[0..($all.Count - 2)] -join ', ') + ' y ' + $all[-1] } else { $all[0] }
     Info 'Windows pedirá permiso una sola vez' "para instalar $names; acepta en su ventana"
     Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) Instalando $names"
     try {
@@ -229,9 +234,37 @@ foreach ($id in $Ids -split ',') {
   Section 'Cuenta de GitHub'
   gh auth status *> $null
   if ($LASTEXITCODE -ne 0) {
-    Info 'Inicia sesión en GitHub' 'Copia el código que sale abajo, pulsa Enter y pégalo en la página que se abre'
-    gh auth login --hostname github.com --git-protocol https --web
-    if ($LASTEXITCODE -ne 0) { Fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.' }
+    # Sin terminal en su salida, gh no hace preguntas (en inglés): da un código y espera a que se autorice en el navegador. El
+    # código se enseña aquí, copiado, y la página se abre sola.
+    $out = "$Log.gh"
+    Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) Inicio de sesión en GitHub`n$ gh auth login --web"
+    $p = Start-Process gh -ArgumentList 'auth login --hostname github.com --git-protocol https --web' -NoNewWindow -PassThru `
+      -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    $null = $p.Handle
+    $code = $null; $t0 = Get-Date; $i = 0
+    while (-not $p.HasExited) {
+      if (-not $code) {
+        $m = [regex]::Match((Read-Shared $out) + (Read-Shared "$out.err"), 'one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})')
+        if ($m.Success) {
+          $code = $m.Groups[1].Value
+          try { Set-Clipboard -Value $code } catch { }
+          Info "Tu código de GitHub: $code" 'ya está copiado: pégalo en la página que se abre en el navegador y autoriza'
+          Start-Process 'https://github.com/login/device'
+          $t0 = Get-Date
+        }
+      } elseif ($Live) {
+        Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor Cyan -NoNewline
+        Write-Host 'Esperando a que autorices en el navegador ' -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
+        $i++
+      }
+      Start-Sleep -Milliseconds 150
+    }
+    $p.WaitForExit()
+    if ($Live) { Write-Host ("`r" + (' ' * ([Console]::WindowWidth - 1)) + "`r") -NoNewline }
+    $lines = @((Read-Shared $out) -split "`n") + @((Read-Shared "$out.err") -split "`n") | Where-Object { "$_".Trim() }
+    if ($lines) { Add-Content -Path $Log -Value $lines }
+    Remove-Item $out, "$out.err" -ErrorAction SilentlyContinue
+    if ($p.ExitCode -ne 0) { Fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.' ($lines | Select-Object -Last 4) }
   }
   gh auth setup-git 2>$null | Out-Null
   Done "GitHub, con la cuenta $(gh api user --jq .login)" 'git usa esta misma cuenta'

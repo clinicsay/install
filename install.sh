@@ -235,6 +235,36 @@ docker_up() {
   else fail 'Docker no responde a tu usuario' 'Ejecuta: sudo usermod -aG docker $USER, cierra la sesión, vuelve a entrar y pega la línea otra vez.'; fi
 }
 
+# Sin terminal en su salida, gh no hace preguntas (en inglés): da un código y espera a que se autorice en el navegador. El código
+# se enseña aquí, copiado si se puede, y la página se abre sola.
+github_login() {
+  local out="$LOG.gh" code="" t0=$SECONDS i=0 rc=0
+  printf '\n=== %s Inicio de sesión en GitHub\n$ gh auth login --web\n' "$(date '+%Y-%m-%dT%H:%M:%S')" >>"$LOG"
+  (trap - ERR; gh auth login --hostname github.com --git-protocol https --web) >"$out" 2>&1 </dev/null &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ -z "$code" ]; then
+      code="$(grep -o -E 'one-time code: [A-Z0-9]{4}-[A-Z0-9]{4}' "$out" 2>/dev/null | awk '{print $3}' | head -1 || true)"
+      if [ -n "$code" ]; then
+        { printf %s "$code" | pbcopy || printf %s "$code" | wl-copy || printf %s "$code" | xclip -selection clipboard; } >/dev/null 2>&1 || true
+        info "Tu código de GitHub: $code" 'pégalo en la página que se abre en el navegador y autoriza'
+        { open https://github.com/login/device || xdg-open https://github.com/login/device; } >/dev/null 2>&1 \
+          || p "$(sgr 2 "$S_BAR")  $(sgr 2 'Ábrela tú: https://github.com/login/device')"
+        t0=$SECONDS
+      fi
+    elif [ "$LIVE" = 1 ]; then
+      printf '\r\033[K%s  %s %s' "$(sgr 36 "${SPIN[i % 4]}")" 'Esperando a que autorices en el navegador' "$(sgr 2 "$(took $t0)")"
+      i=$((i + 1))
+    fi
+    sleep 0.15
+  done
+  [ "$LIVE" = 1 ] && printf '\r\033[K'
+  wait "$pid" || rc=$?
+  FROM=$(wc -c <"$LOG")
+  cat "$out" >>"$LOG"; rm -f "$out"
+  [ "$rc" = 0 ] || fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.'
+}
+
 main() {
   : >"$LOG"
   intro
@@ -255,8 +285,7 @@ main() {
 
   section 'Cuenta de GitHub'
   if ! gh auth status >/dev/null 2>&1; then
-    info 'Inicia sesión en GitHub' 'Copia el código que sale abajo, pulsa Enter y pégalo en la página que se abre'
-    gh auth login --hostname github.com --git-protocol https --web <"$TTY" || fail 'No se completó el inicio de sesión en GitHub' 'Vuelve a pegar la línea para intentarlo otra vez.'
+    github_login
   fi
   gh auth setup-git >/dev/null 2>&1 || true
   done_ "GitHub, con la cuenta $(gh api user --jq .login)" 'git usa esta misma cuenta'
