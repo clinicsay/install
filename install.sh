@@ -244,7 +244,7 @@ github_login() {
   local pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [ -z "$code" ]; then
-      code="$(grep -o -E 'one-time code: [A-Z0-9]{4}-[A-Z0-9]{4}' "$out" 2>/dev/null | awk '{print $3}' | head -1 || true)"
+      code="$(grep -o -E 'code[: (]+[A-Z0-9]{4}-[A-Z0-9]{4}' "$out" 2>/dev/null | grep -o -E '[A-Z0-9]{4}-[A-Z0-9]{4}' | head -1 || true)"
       if [ -n "$code" ]; then
         { printf %s "$code" | pbcopy || printf %s "$code" | wl-copy || printf %s "$code" | xclip -selection clipboard; } >/dev/null 2>&1 || true
         info "Tu código de GitHub: $code" 'pégalo en la página que se abre en el navegador y autoriza'

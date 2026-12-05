@@ -189,10 +189,9 @@ foreach ($id in $Ids -split ',') {
   if (Has gh) { Done "GitHub CLI $(Get-Version gh '--version' 'version (\d+\.\d+\.\d+)')" } else { $pkgs += , @('GitHub.cli', 'GitHub CLI', '') }
   # Node 22, el del back en su CI y en producción, instalado directo (sin gestor de versiones); uno más nuevo que ya tengas, también vale.
   $nodeMajor = [int](Get-Version node '--version' '^v(\d+)')
-  if ($nodeMajor -ge 22) { Done "Node.js $(node --version)" } else { $pkgs += , @('OpenJS.NodeJS.22', 'Node.js 22', 'directo, sin gestor de versiones') }
+  if ($nodeMajor -ge 22) { Done "Node.js $((node --version) -replace '^v')" } else { $pkgs += , @('OpenJS.NodeJS.22', 'Node.js 22', 'directo, sin gestor de versiones') }
   if (-not $NoCode) {
-    if (Has docker) { Done "Docker Desktop $(Get-Version docker '--version' 'version (\d+\.\d+\.\d+)')" }
-    else {
+    if (-not (Has docker)) {
       # Docker Desktop corre sobre WSL 2: si falta, se instala y hay que reiniciar una vez.
       wsl.exe --status *> $null
       if ($LASTEXITCODE -ne 0) {
@@ -221,7 +220,7 @@ foreach ($id in $Ids -split ',') {
     docker info *> $null
     if ($LASTEXITCODE -ne 0) {
       Task 'Arrancando Docker' 'Docker en marcha' 'docker' 'desktop start --timeout 240' 'Docker Desktop, sin su ventana' 'Ábrelo desde el menú Inicio y, cuando diga que está en marcha, vuelve a pegar la línea.'
-    } else { Done "Docker $(Get-Version docker 'version --format {{.Server.Version}}' '(\S+)')" 'en marcha' }
+    } else { Done "Docker $(Get-Version docker 'version --format {{.Server.Version}}' '(\S+)')" 'Docker Desktop, en marcha' }
   }
   if (Has claude) { Done "Claude Code $(Get-Version claude '--version' '(\d+\.\d+\.\d+)')" }
   else {
@@ -244,7 +243,7 @@ foreach ($id in $Ids -split ',') {
     $code = $null; $t0 = Get-Date; $i = 0
     while (-not $p.HasExited) {
       if (-not $code) {
-        $m = [regex]::Match((Read-Shared $out) + (Read-Shared "$out.err"), 'one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})')
+        $m = [regex]::Match((Read-Shared $out) + (Read-Shared "$out.err"), 'code[: (]+([A-Z0-9]{4}-[A-Z0-9]{4})')
         if ($m.Success) {
           $code = $m.Groups[1].Value
           try { Set-Clipboard -Value $code } catch { }
