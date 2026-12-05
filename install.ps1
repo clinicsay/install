@@ -51,7 +51,11 @@ function Install-ClinicSay {
   function Fail($Text, $Fix, $Tail) {
     Write-Host "$($S.Stop)  $Text" -ForegroundColor Red
     if ($Fix) { foreach ($l in "$Fix" -split "`n") { Write-Host "$($S.Bar)  " -ForegroundColor DarkGray -NoNewline; Write-Host $l } }
-    if ($Tail) { Bar; foreach ($l in $Tail) { Write-Host "$($S.Bar)  $l" -ForegroundColor DarkGray } }
+    if ($Tail) {
+      Bar
+      $max = if ($Live) { [Console]::WindowWidth - 5 } else { 160 }
+      foreach ($l in $Tail) { $l = "$l"; if ($l.Length -gt $max) { $l = $l.Substring(0, $max - 1) + [char]0x2026 }; Write-Host "$($S.Bar)  $l" -ForegroundColor DarkGray }
+    }
     if (Test-Path $Log) { Write-Host "$($S.Bar)  Registro completo: $Log" -ForegroundColor DarkGray }
     Write-Host "$($S.End)  " -ForegroundColor DarkGray -NoNewline
     Write-Host 'Se paró aquí. Corrígelo y vuelve a pegar la línea de instalación: sigue donde se quedó.'
@@ -91,9 +95,61 @@ function Install-ClinicSay {
     $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'),
       "$HOME\.local\bin") -join ';'
   }
-  # -1978335189 (0x8A15002B): no hay nada que actualizar; -1978335135 (0x8A150061): ya estaba instalado.
-  function Get-Package($Id, $Name, $Detail) {
-    Task "Instalando $Name" $Name 'winget' "install --id $Id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" $Detail "winget no pudo instalar $Name. Prueba a instalarlo a mano y vuelve a pegar la línea." @(0, -1978335189, -1978335135)
+  # Los programas que faltan, con winget y en un solo proceso con permiso de administrador: Windows lo pide una vez, no una por
+  # programa (y la ventana de permiso sale delante, no escondida en la barra de tareas). El proceso apunta en $status cuándo
+  # empieza y acaba cada uno; aquí se dibuja el avance. Códigos que no son error: -1978335189 (0x8A15002B), nada que actualizar;
+  # -1978335135 (0x8A150061), ya estaba instalado.
+  function Install-Programs($Pkgs) {
+    $status = "$Log.status"
+    $script = Join-Path $env:TEMP 'clinicsay-install-programs.ps1'
+    Remove-Item $status -ErrorAction SilentlyContinue
+    Set-Content -Path $script -Encoding UTF8 -Value @'
+param([string]$Ids, [string]$Log, [string]$Status)
+foreach ($id in $Ids -split ',') {
+  Add-Content -Path $Status -Value "start $id"
+  Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) winget install $id (con permiso de administrador)"
+  $out = & winget install --id $id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1
+  $code = $LASTEXITCODE
+  Add-Content -Path $Log -Value ($out | Where-Object { "$_" -match '\w' } | Out-String)
+  Add-Content -Path $Log -Value "=== código $code"
+  Add-Content -Path $Status -Value "end $id $code"
+}
+'@
+    $names = ($Pkgs | ForEach-Object { $_[1] }) -join ', '
+    Info 'Windows pedirá permiso una sola vez' "para instalar $names; acepta en su ventana"
+    Add-Content -Path $Log -Value "`n=== $(Get-Date -Format o) Instalando $names"
+    try {
+      $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru `
+        -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Ids $(($Pkgs | ForEach-Object { $_[0] }) -join ',') -Log `"$Log`" -Status `"$status`""
+    } catch { Fail 'Windows no dio el permiso' 'Sin él no se pueden instalar los programas. Vuelve a pegar la línea y acepta en la ventana de permiso.' }
+    if ($Live) { try { [Console]::CursorVisible = $false } catch { } }
+    foreach ($pkg in $Pkgs) {
+      $id, $name, $detail = $pkg
+      $t0 = Get-Date; $i = 0; $end = $null
+      while (-not $end) {
+        $end = @(Get-Content $status -ErrorAction SilentlyContinue) | Where-Object { $_ -like "end $id *" } | Select-Object -First 1
+        if ($end -or $p.HasExited) { break }
+        if ($Live) {
+          Write-Host "`r$($Spin[$i % 4])  " -ForegroundColor Cyan -NoNewline
+          Write-Host "Instalando $name " -NoNewline; Write-Host "$(Took $t0)   " -ForegroundColor DarkGray -NoNewline
+          $i++
+        }
+        Start-Sleep -Milliseconds 120
+      }
+      if ($Live) { Write-Host ("`r" + (' ' * ([Console]::WindowWidth - 1)) + "`r") -NoNewline }
+      if (-not $end) { $end = @(Get-Content $status -ErrorAction SilentlyContinue) | Where-Object { $_ -like "end $id *" } | Select-Object -First 1 }
+      $code = if ($end) { [int]($end -split ' ')[2] } else { $null }
+      if (@(0, -1978335189, -1978335135) -notcontains $code) {
+        if ($Live) { try { [Console]::CursorVisible = $true } catch { } }
+        $tail = Get-Content $Log -Tail 40 | Where-Object { "$_".Trim() -and "$_" -notmatch '^(=== |\$ )' } | Select-Object -Last 8
+        Fail "Instalando $name" "winget no pudo instalar $name. Prueba a instalarlo a mano y vuelve a pegar la línea." $tail
+      }
+      $long = ((Get-Date) - $t0).TotalSeconds -gt 20
+      Done ($(if ($long) { "$name  ($(Took $t0))" } else { $name })) $detail
+    }
+    $p.WaitForExit()
+    if ($Live) { try { [Console]::CursorVisible = $true } catch { } }
+    Remove-Item $script, $status -ErrorAction SilentlyContinue
     Update-Path
   }
   function Get-Version($Cmd, $Arg, $Pattern) { if (Has $Cmd) { $m = [regex]::Match("$(& $Cmd $Arg 2>$null)", $Pattern); if ($m.Success) { $m.Groups[1].Value } } }
@@ -123,20 +179,15 @@ function Install-ClinicSay {
   }
 
   Section 'Programas'
-  $absent = @('git', 'gh', 'node') + $(if ($NoCode) { @() } else { @('docker') }) | Where-Object { -not (Has $_) }
-  if ($absent) { Info 'Windows pedirá permiso para instalar cada programa' 'acepta en la ventana de Windows que aparece' }
-  if (Has git) { Done "Git $(Get-Version git '--version' 'version (\d+\.\d+\.\d+)')" } else { Get-Package 'Git.Git' 'Git' 'incluye Git Bash, para los guiones del back' }
-  if (Has gh) { Done "GitHub CLI $(Get-Version gh '--version' 'version (\d+\.\d+\.\d+)')" } else { Get-Package 'GitHub.cli' 'GitHub CLI' }
+  $pkgs = @()
+  if (Has git) { Done "Git $(Get-Version git '--version' 'version (\d+\.\d+\.\d+)')" } else { $pkgs += , @('Git.Git', 'Git', 'incluye Git Bash, para los guiones del back') }
+  if (Has gh) { Done "GitHub CLI $(Get-Version gh '--version' 'version (\d+\.\d+\.\d+)')" } else { $pkgs += , @('GitHub.cli', 'GitHub CLI', '') }
   # Node 22, el del back en su CI y en producción, instalado directo (sin gestor de versiones); uno más nuevo que ya tengas, también vale.
   $nodeMajor = [int](Get-Version node '--version' '^v(\d+)')
-  if ($nodeMajor -ge 22) { Done "Node.js $(node --version)" } else { Get-Package 'OpenJS.NodeJS.22' 'Node.js 22' 'directo, sin gestor de versiones' }
-  # npm y pnpm traen un .ps1 que PowerShell no ejecuta con la política de fábrica: RemoteSigned, solo para tu usuario.
-  if (@('Restricted', 'AllSigned', 'Undefined') -contains "$(Get-ExecutionPolicy)") {
-    try { Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force -ErrorAction Stop; Done 'PowerShell ejecuta npm y pnpm' 'política RemoteSigned, solo para tu usuario' }
-    catch { Warn 'No pude cambiar la política de PowerShell' 'Si npm o pnpm no arrancan aquí, úsalos desde Git Bash' }
-  }
+  if ($nodeMajor -ge 22) { Done "Node.js $(node --version)" } else { $pkgs += , @('OpenJS.NodeJS.22', 'Node.js 22', 'directo, sin gestor de versiones') }
   if (-not $NoCode) {
-    if (-not (Has docker)) {
+    if (Has docker) { Done "Docker Desktop $(Get-Version docker '--version' 'version (\d+\.\d+\.\d+)')" }
+    else {
       # Docker Desktop corre sobre WSL 2: si falta, se instala y hay que reiniciar una vez.
       wsl.exe --status *> $null
       if ($LASTEXITCODE -ne 0) {
@@ -144,8 +195,16 @@ function Install-ClinicSay {
         Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait
         Fail 'Hay que reiniciar la computadora' 'WSL 2 quedó instalado. Reinicia y vuelve a pegar la línea: sigue donde se quedó.'
       }
-      Get-Package 'Docker.DockerDesktop' 'Docker Desktop' 'arranca sin abrir su ventana; se usa desde la terminal'
+      $pkgs += , @('Docker.DockerDesktop', 'Docker Desktop', 'arranca sin abrir su ventana; se usa desde la terminal')
     }
+  }
+  if ($pkgs) { Install-Programs $pkgs }
+  # npm y pnpm traen un .ps1 que PowerShell no ejecuta con la política de fábrica: RemoteSigned, solo para tu usuario.
+  if (@('Restricted', 'AllSigned', 'Undefined') -contains "$(Get-ExecutionPolicy)") {
+    try { Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force -ErrorAction Stop; Done 'PowerShell ejecuta npm y pnpm' 'política RemoteSigned, solo para tu usuario' }
+    catch { Warn 'No pude cambiar la política de PowerShell' 'Si npm o pnpm no arrancan aquí, úsalos desde Git Bash' }
+  }
+  if (-not $NoCode) {
     # Sin su bienvenida ni su ventana al arrancar, y sin arrancar con Windows: se enciende cuando hace falta (docker desktop start).
     $store = "$env:APPDATA\Docker\settings-store.json"
     $cfg = @{}
@@ -153,7 +212,7 @@ function Install-ClinicSay {
     $cfg['DisplayedOnboarding'] = $true; $cfg['OpenUIOnStartupDisabled'] = $true
     if (-not $cfg.ContainsKey('AutoStart')) { $cfg['AutoStart'] = $false }
     New-Item -ItemType Directory -Force (Split-Path $store) | Out-Null
-    $cfg | ConvertTo-Json | Set-Content -Path $store -Encoding UTF8
+    [IO.File]::WriteAllText($store, ($cfg | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false)) # sin BOM: Docker no lo acepta
     docker info *> $null
     if ($LASTEXITCODE -ne 0) {
       Task 'Arrancando Docker' 'Docker en marcha' 'docker' 'desktop start --timeout 240' 'Docker Desktop, sin su ventana' 'Ábrelo desde el menú Inicio y, cuando diga que está en marcha, vuelve a pegar la línea.'
