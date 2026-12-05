@@ -200,7 +200,7 @@ linux() {
     task 'Instalando Node.js 22' "Node.js 22" 'directo, sin gestor de versiones' '' -- node_repo
   fi
   # Los comandos globales de npm (pnpm, cs) en tu carpeta, sin sudo.
-  if [ ! -w "$(npm prefix -g)" ]; then npm config set prefix "$HOME/.local"; done_ 'Comandos globales de npm' 'en ~/.local, sin sudo'; fi
+  if [ ! -w "$(npm prefix -g 2>/dev/null)" ]; then npm config set prefix "$HOME/.local" >/dev/null 2>&1; done_ 'Comandos globales de npm' 'en ~/.local, sin sudo'; fi
   if [ "$NO_CODE" != 1 ]; then
     if has docker; then done_ "Docker $(docker --version | awk '{print $3}' | tr -d ,)"; else
       # Docker Engine, el oficial (get.docker.com), sin ventana; tu usuario en el grupo docker para usarlo sin sudo.
