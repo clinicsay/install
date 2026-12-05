@@ -110,6 +110,21 @@ function Install-ClinicSay {
     $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'),
       "$HOME\.local\bin") -join ';'
   }
+  # Y en el PATH del usuario, para las terminales que se abran después y el acceso ClinicSay: el instalador de Claude Code no lo
+  # deja ahí. Con el tipo que ya tenía, sin expandir sus %VARIABLES%, y con el aviso a Windows que da su panel de variables
+  # (sin él, lo que se abre desde el menú Inicio sigue con el PATH de antes).
+  function Add-UserPath($Dir) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    try {
+      $raw = "$($key.GetValue('Path', '', 'DoNotExpandEnvironmentNames'))"
+      $parts = @($raw -split ';' | Where-Object { $_ })
+      if (@($parts | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') }) -contains $Dir.TrimEnd('\')) { return }
+      $kind = if ($key.GetValueNames() -contains 'Path') { $key.GetValueKind('Path') } else { 'ExpandString' }
+      $key.SetValue('Path', (($parts + $Dir) -join ';'), $kind)
+    } finally { $key.Close() }
+    [Environment]::SetEnvironmentVariable('CS_PATH_CHANGED', '1', 'User') # el aviso (WM_SETTINGCHANGE) va con cada cambio
+    [Environment]::SetEnvironmentVariable('CS_PATH_CHANGED', $null, 'User')
+  }
   # Los programas que faltan, con winget y en un solo proceso con permiso de administrador: Windows lo pide una vez, no una por
   # programa (y la ventana de permiso sale delante, no escondida en la barra de tareas). El proceso apunta en $status cuándo
   # empieza y acaba cada uno; aquí se dibuja el avance. Códigos que no son error: -1978335189 (0x8A15002B), nada que actualizar;
@@ -261,6 +276,7 @@ foreach ($id in $Ids -split ',') {
     Update-Path
     if (-not (Has claude)) { Fail 'Claude Code no se instaló' 'Mira https://code.claude.com/docs/en/setup y vuelve a pegar la línea.' }
   }
+  if (Test-Path "$HOME\.local\bin\claude.exe") { Add-UserPath "$HOME\.local\bin" }
   if ($env:CS_INSTALL_TOOLS_ONLY -eq '1') { Bar; Write-Host "$($S.End)  CS_INSTALL_TOOLS_ONLY: hasta aquí (las pruebas)." -ForegroundColor DarkGray; return }
 
   Section 'GitHub'

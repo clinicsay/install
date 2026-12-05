@@ -38,3 +38,11 @@ jobs:
           foreach ($c in 'git', 'gh', 'node', 'claude') { if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { throw "falta $c" } }
           if ([int]((node --version) -replace '^v(\d+).*', '$1') -lt 22) { throw 'Node viejo' }
           claude --version
+      - name: claude en una terminal nueva, con el PATH guardado y no el de la instalación
+        shell: powershell
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw 'claude no está en el PATH del usuario' }
+          $n = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -like '*\.local\bin' }).Count
+          if ($n -ne 1) { throw "~\.local\bin está $n veces en el PATH del usuario" }
+          claude --version
