@@ -82,18 +82,6 @@ irm https://raw.githubusercontent.com/clinicsay/install/main/install.ps1 -OutFil
 Get-Content install.ps1 -Raw -Encoding UTF8 | iex
 ```
 
-## Solución de problemas
-
-| Mensaje | Qué hacer |
-|---|---|
-| Windows no dio el permiso | Repetir la orden y aceptar en la ventana de permiso |
-| Falta winget | Instalar el [Instalador de aplicación](https://apps.microsoft.com/detail/9NBLGGH4NNS1) y repetir |
-| Reinicia la computadora | WSL acaba de activarse: reiniciar y repetir |
-| Docker no arrancó | `docker desktop start` (o abrir Docker Desktop) y repetir |
-| Docker no responde a tu usuario | Linux: cerrar la sesión y volver a entrar, para que se aplique el grupo `docker` |
-| Tu cuenta de GitHub no tiene acceso | Pedir al responsable técnico el acceso a `clinicsay` |
-| Este instalador sabe de Ubuntu y Debian | En otra distribución, instalar Git, GitHub CLI, Node.js 22, Docker y Chrome |
-
 ## Desarrollo
 
 El CI ([`check.yml`](.github/workflows/check.yml)) prueba el instalador en Ubuntu 24.04 limpio (con ShellCheck), macOS y Windows
