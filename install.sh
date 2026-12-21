@@ -167,11 +167,13 @@ mac() {
     task 'Instalando Node.js' 'Node.js' '22' '' -- sh -c 'brew install node@22 && brew link --overwrite --force node@22'
   fi
   if [ "$NO_CODE" != 1 ]; then
-    if has docker || [ -d /Applications/Docker.app ]; then done_ 'Docker Desktop'; else
+    if [ -d /Applications/OrbStack.app ] && has docker; then done_ Docker 'OrbStack'
+    elif has docker || [ -d /Applications/Docker.app ]; then done_ 'Docker Desktop'; else
       need_sudo
       task 'Instalando Docker Desktop' 'Docker Desktop' '' '' -- brew install --cask docker-desktop
     fi
-    docker_quiet
+    # Sus ajustes, solo con Docker Desktop: macOS no deja crear la carpeta de otra app en Group Containers.
+    if [ -d /Applications/Docker.app ]; then docker_quiet; fi
   fi
   if [ -d "/Applications/Google Chrome.app" ]; then done_ Navegador 'Google Chrome'
   elif [ -d "/Applications/Microsoft Edge.app" ]; then done_ Navegador 'Microsoft Edge'
@@ -244,8 +246,12 @@ DOCKER_SG=0
 docker_up() {
   docker info >/dev/null 2>&1 && { done_ Docker 'en marcha'; return 0; }
   if [ "$OS" = Darwin ]; then
-    task 'Arrancando Docker' 'Docker' 'en marcha' 'Ábrelo desde Aplicaciones y vuelve a pegar la línea.' -- \
-      docker desktop start --timeout 240
+    if [ -d /Applications/OrbStack.app ] && has orb; then
+      task 'Arrancando OrbStack' 'Docker' 'en marcha' 'Abre OrbStack desde Aplicaciones y vuelve a pegar la línea.' -- orb start
+    else
+      task 'Arrancando Docker' 'Docker' 'en marcha' 'Ábrelo desde Aplicaciones y vuelve a pegar la línea.' -- \
+        docker desktop start --timeout 240
+    fi
     return 0
   fi
   if ! $SUDO docker info >/dev/null 2>&1; then
